@@ -1,4 +1,5 @@
 import time, threading, statistics, requests
+from ai import diagnose
 from datetime import datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -48,6 +49,14 @@ def detect(name, cur):
     strikes[name] = strikes[name] + 1 if reasons else 0
     return reasons if strikes[name] >= 2 else []
 
+def run_ai(inc, name):
+    print(f"[{now()}] 🧠 Asking AI to investigate incident #{inc['id']}...")
+    inc["diagnosis"] = diagnose(inc, history[name][-5:])
+    d = inc["diagnosis"]
+    print(f"[{now()}] 🧠 ROOT CAUSE: {d.get('root_cause')}")
+    print(f"           FIX: {d.get('recommended_action')} | confidence {d.get('confidence')}%")
+    print(f"           🤖 {d.get('jarvis_line')}")
+
 def loop():
     while True:
         for name, base in SERVICES.items():
@@ -69,6 +78,7 @@ def loop():
                 incidents.append(inc)
                 open_incident[name] = inc
                 print(f"[{now()}] 🚨 INCIDENT #{inc['id']} on {name}: {reasons}")
+                threading.Thread(target=run_ai, args=(inc, name), daemon=True).start()
             else:
                 open_incident[name]["reasons"] = reasons
                 open_incident[name]["metrics"] = cur
