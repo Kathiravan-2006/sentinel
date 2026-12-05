@@ -39,6 +39,7 @@ flowchart LR
 | Reports (3.6) | Per-incident Markdown report and "Save as PDF", plus a full operations report |
 | **Cost optimisation** | AI calls, tokens and estimated spend; calls saved by knowledge base and correlation; idle-resource and scale-in tips |
 | AI safety (5.1) | Allow-listed actions only, rollback/scale guardrails, AI self-check (evidence grounded? agrees with rules?), confidence threshold, human approval |
+| **Adaption Labs** | Verified incidents exported as a prompt/completion dataset, expanded with Adaptive Data, Sentinel-RCA model (AutoScientist / Adaption-hosted) as a second AI next to Gemini, and an evaluation table (see [docs/ADAPTION.md](docs/ADAPTION.md)) |
 | Extras | JARVIS voice, Ask Sentinel chat (Gemini on live data) with voice input |
 
 ## Project layout
@@ -58,6 +59,8 @@ sentinel/
 │  ├─ ai.py                  Gemini prompts, guardrails, self-check, Ask Sentinel
 │  ├─ healer.py              allow-listed docker compose actions (restart/recreate/rollback/scale)
 │  ├─ reports.py             Markdown reports + cost advice
+│  ├─ adaption_export.py     incidents -> Adaption dataset (upload / augment / invent / download)
+│  ├─ adaption_eval.py       Gemini vs Sentinel-RCA vs rules on held-out incidents
 │  ├─ db.py                  SQLite storage (sentinel.db)
 │  ├─ config.py              all settings
 │  └─ tests/test_logic.py    unit tests
@@ -154,8 +157,9 @@ To start the demo with an empty history, stop Sentinel and delete `sentinel-core
 - [AI implementation](docs/AI_IMPLEMENTATION.md)
 - [Cloud deployment (Google Cloud)](docs/CLOUD_DEPLOYMENT.md)
 - [3-minute demo script, slides and video](docs/DEMO_SCRIPT.md)
+- [Adaption Labs: dataset, Sentinel-RCA model, evaluation](docs/ADAPTION.md)
 
 ## Third-party components (disclosure)
 
-FastAPI, Uvicorn, Requests, psutil, python-dotenv, Google Gen AI SDK (Gemini), SQLite, Docker / Docker Compose,
+FastAPI, Uvicorn, Requests, psutil, python-dotenv, Google Gen AI SDK (Gemini), Adaption Labs SDK/API, SQLite, Docker / Docker Compose,
 React, Vite, Recharts, browser Web Speech API. AI coding assistants were used during development.

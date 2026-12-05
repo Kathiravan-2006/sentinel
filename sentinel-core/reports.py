@@ -132,8 +132,8 @@ def cost_report(series, latest, incidents, surge_active):
          "detail": f"{filtered} noisy log lines (/metrics, /health, chaos) were dropped before sending to Gemini; "
                    f"only the last ~3.5 KB of relevant logs are sent."},
         {"title": "Use the lite model for low-risk work",
-         "detail": "Chat answers and low severity incidents can use gemini-2.5-flash-lite; keep the larger model "
-                   "for critical incidents."},
+         "detail": "Chat answers and low severity incidents can use gemini-3.5-flash-lite; keep a larger model "
+                   "for critical incidents. A small fine-tuned Sentinel-RCA model (Adaption AutoScientist) is cheaper still."},
         {"title": "Cloud VM cost",
          "detail": "One e2-medium VM (2 vCPU, 4 GB) runs everything for roughly $25/month on demand (check the "
                    "Google Cloud pricing calculator). Stop the VM when not demoing; an e2-small or Spot VM is "

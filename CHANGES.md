@@ -23,3 +23,18 @@
 | `deploy/` | new | Google Cloud VM setup script + systemd service |
 | `docs/` | new | architecture, AI implementation, cloud guide, demo script |
 | `.env.example`, `.gitignore`, `README.md` | new/changed | setup help; `.env` stays secret |
+
+## Update 2: Adaption Labs
+
+| File | Status | Why |
+|---|---|---|
+| `sentinel-core/adaption_export.py` | new | incidents → prompt/completion dataset, train/test split, Adaption upload / augment / invent / download |
+| `sentinel-core/adaption_eval.py` | new | accuracy table: rules vs Gemini vs Sentinel-RCA |
+| `sentinel-core/ai.py` | changed | optional Sentinel-RCA step (OpenAI-compatible, Adaption by default), `AI_ORDER`, robust JSON parsing, prompt builder shared with the export |
+| `sentinel-core/config.py` | changed | Adaption settings; Gemini default + fallback `gemini-3.5-flash-lite` |
+| `sentinel-core/monitor.py` | changed | `GET /api/adaption/dataset.jsonl`; header shows the AI chain |
+| `sentinel-core/agents.py`, `reports.py` | changed | wording only |
+| `sentinel-core/requirements.txt` | changed | + adaption |
+| `sentinel-core/tests/test_logic.py` | changed | 19 tests |
+| `docs/ADAPTION.md` | new | click-by-click guide + pitch |
+| `README.md`, `.env.example`, `.gitignore`, `CHANGES.md` | changed | docs and settings |

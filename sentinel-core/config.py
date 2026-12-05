@@ -43,8 +43,18 @@ DB_PATH = os.getenv("SENTINEL_DB", os.path.join(os.path.dirname(__file__), "sent
 DASHBOARD_DIST = os.path.join(ROOT, "dashboard", "dist")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
-FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+# gemini-2.5-* returns 404 "no longer available to new users", so the fallback is 3.5 flash-lite
+FALLBACK_MODELS = [m.strip() for m in os.getenv("GEMINI_FALLBACKS", "gemini-3.5-flash-lite").split(",") if m.strip()]
+
+# Optional second AI: "Sentinel-RCA" model served by Adaption Labs (or any OpenAI-compatible endpoint,
+# e.g. your AutoScientist fine-tuned checkpoint served with vLLM/Ollama). Off unless SENTINEL_RCA_MODEL is set.
+ADAPTION_API_KEY = os.getenv("ADAPTION_API_KEY")
+RCA_MODEL = os.getenv("SENTINEL_RCA_MODEL", "").strip()
+RCA_URL = os.getenv("SENTINEL_RCA_URL", "https://api.prod.adaptionlabs.ai/api/v1/chat/completions")
+RCA_KEY = os.getenv("SENTINEL_RCA_KEY") or ADAPTION_API_KEY
+# Which AI to try first. "gemini,rca" = Gemini then Sentinel-RCA then rules. "rca,gemini" = Adaption model first.
+AI_ORDER = [x.strip() for x in os.getenv("AI_ORDER", "gemini,rca").split(",") if x.strip()]
 
 # Knowledge base: trust a past fix without asking the AI when it worked this often.
 KB_MIN_SEEN = 2

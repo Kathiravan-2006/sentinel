@@ -156,3 +156,40 @@ def test_ai_guardrails_with_fake_gemini(monkeypatch):
     assert d["evaluation"]["evidence_grounded"] == "1/1"
     assert d["source"].startswith("gemini")
     assert db.q("SELECT COUNT(*) AS n FROM ai_usage", one=True)["n"] == 1
+
+
+def test_parse_json_handles_fences():
+    import ai
+    assert ai.parse_json('```json\n{"a": 1}\n```') == {"a": 1}
+    assert ai.parse_json('Sure! {"a": 2} hope this helps') == {"a": 2}
+
+
+def test_rca_fallback_when_gemini_missing(monkeypatch):
+    """Gemini unavailable -> Sentinel-RCA (OpenAI-compatible endpoint) answers."""
+    import ai, config
+    fresh_db()
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self):
+            return {"choices": [{"message": {"content": '{"recommended_action": "restart"}'}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    monkeypatch.setattr(ai, "client", lambda: None)
+    monkeypatch.setattr(config, "RCA_MODEL", "sentinel-rca")
+    monkeypatch.setattr(config, "AI_ORDER", ["gemini", "rca"])
+    monkeypatch.setattr(ai.requests, "post", lambda *a, **k: R())
+    text, label = ai._call("prompt", "diagnosis")
+    assert label == "sentinel-rca (sentinel-rca)" and "restart" in text
+
+
+def test_export_rows_have_prompt_and_completion():
+    import json, adaption_export
+    rows = adaption_export.template_rows(variants=1)
+    assert len(rows) >= 10
+    for r in rows:
+        c = json.loads(r["completion"])
+        assert "Failure type guess from rules" in r["prompt"]
+        assert c["recommended_action"] in ("restart", "scale", "rollback")
+        assert c["root_cause_service"] in ("frontend", "orders", "payments")

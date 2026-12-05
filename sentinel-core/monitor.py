@@ -60,8 +60,10 @@ def status():
             "kb_skips": db.q("SELECT COUNT(*) AS n FROM ai_usage WHERE skipped=1", one=True)["n"],
             "surge": time.time() < agents.traffic["surge_until"],
             "surge_left_s": max(0, round(agents.traffic["surge_until"] - time.time())),
-            "ai_enabled": bool(ai.client()),
-            "model": config.GEMINI_MODEL,
+            "ai_enabled": bool(ai.client()) or ai.rca_enabled(),
+            "model": " → ".join(({"gemini": config.GEMINI_MODEL, "rca": f"Sentinel-RCA {config.RCA_MODEL}"}[n])
+                                for n in config.AI_ORDER if n == "gemini" and ai.client() or n == "rca" and ai.rca_enabled())
+                     or config.GEMINI_MODEL,
         },
     }
 
@@ -118,6 +120,15 @@ def full_report():
     md = reports.summary_markdown(snap(agents.incidents), knowledge.all_entries(), cost())
     return PlainTextResponse(md, media_type="text/markdown",
                              headers={"Content-Disposition": 'attachment; filename="sentinel-report.md"'})
+
+
+@app.get("/api/adaption/dataset.jsonl")
+def adaption_dataset():
+    """Training data for Adaption Labs: every verified incident as prompt/completion (+ templated seed rows)."""
+    import adaption_export
+    adaption_export.export()
+    path = os.path.join(adaption_export.OUT, "sentinel_incidents.jsonl")
+    return FileResponse(path, media_type="application/jsonl", filename="sentinel_incidents.jsonl")
 
 
 # ---------------------------------------------------------------- actions

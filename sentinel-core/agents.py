@@ -341,7 +341,7 @@ class Investigator:
             log(inc, "investigator", "⚡ Confident known fix, skipping the AI call (faster, cheaper)")
         else:
             board.set("investigator", "working", f"Asking Gemini about #{inc['id']} ({inc['service']})")
-            log(inc, "investigator", "🧠 Reading logs + metrics, asking Gemini for root cause...")
+            log(inc, "investigator", "🧠 Reading logs + metrics, asking the AI (Gemini / Sentinel-RCA) for root cause...")
             d = ai.diagnose(ctx)
         with LOCK:
             inc["diagnosis"] = d

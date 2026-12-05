@@ -2,6 +2,7 @@
 Every AI answer goes through guardrails and a self-check before Sentinel trusts it.
 If Gemini is unavailable, rule-based logic keeps the demo working."""
 import json, re, subprocess, time
+import requests
 import config, db
 from knowledge import DEFAULT_ACTION
 
@@ -32,12 +33,17 @@ def get_logs(service, n=40):
         return f"(could not read logs: {e})", 0
 
 
-def _call(prompt, purpose, json_mode=True):
-    """Try the configured model, then cheaper fallbacks. Returns (text, model) or (None, None)."""
+def rca_enabled():
+    return bool(config.RCA_MODEL and config.RCA_URL)
+
+
+def _call_gemini(prompt, purpose, json_mode=True):
+    """Try the configured Gemini model, then fallbacks. Returns (text, label) or (None, None)."""
     c = client()
     if not c:
         return None, None
-    for model in [config.GEMINI_MODEL] + [m for m in config.FALLBACK_MODELS if m != config.GEMINI_MODEL]:
+    models = [config.GEMINI_MODEL] + [m for m in config.FALLBACK_MODELS if m != config.GEMINI_MODEL]
+    for model in models:
         for attempt in range(2):
             try:
                 cfg = {"response_mime_type": "application/json"} if json_mode else None
@@ -46,11 +52,77 @@ def _call(prompt, purpose, json_mode=True):
                 db.add_ai_usage(purpose, model,
                                 getattr(u, "prompt_token_count", None) or len(prompt) // 4,
                                 getattr(u, "candidates_token_count", None) or len(r.text or "") // 4)
-                return r.text, model
+                return r.text, f"gemini ({model})"
             except Exception as e:
                 print(f"AI error on {model} (try {attempt + 1}):", str(e)[:150])
+                if "404" in str(e) or "not found" in str(e).lower():
+                    break                      # model not available: no point retrying it
                 time.sleep(1.5)
     return None, None
+
+
+def _call_rca(prompt, purpose, json_mode=True):
+    """Sentinel-RCA model through an OpenAI-compatible chat completions endpoint
+    (Adaption Labs: POST https://api.prod.adaptionlabs.ai/api/v1/chat/completions)."""
+    if not rca_enabled():
+        return None, None
+    body = {"model": config.RCA_MODEL, "temperature": 0.2, "max_tokens": 900,
+            "messages": [{"role": "system", "content": "You are Sentinel-RCA, an SRE root-cause model. "
+                          + ("Reply with one JSON object only." if json_mode else "Answer briefly.")},
+                         {"role": "user", "content": prompt}]}
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    headers = {"Content-Type": "application/json"}
+    if config.RCA_KEY:
+        headers["Authorization"] = f"Bearer {config.RCA_KEY}"
+    for attempt in range(2):
+        try:
+            r = requests.post(config.RCA_URL, json=body, headers=headers, timeout=45)
+            if r.status_code == 400 and "response_format" in body:
+                body.pop("response_format")     # some models do not support JSON mode
+                continue
+            r.raise_for_status()
+            data = r.json()
+            text = data["choices"][0]["message"]["content"] or ""
+            u = data.get("usage") or {}
+            db.add_ai_usage(purpose, f"adaption:{config.RCA_MODEL}",
+                            u.get("prompt_tokens") or len(prompt) // 4, u.get("completion_tokens") or len(text) // 4)
+            return text, f"sentinel-rca ({config.RCA_MODEL})"
+        except Exception as e:
+            print(f"Sentinel-RCA error (try {attempt + 1}):", str(e)[:150])
+            time.sleep(1.5)
+    return None, None
+
+
+PROVIDERS = {"gemini": _call_gemini, "rca": _call_rca}
+
+
+def call_provider(name, prompt, purpose="diagnosis", json_mode=True):
+    return PROVIDERS[name](prompt, purpose, json_mode)
+
+
+def _call(prompt, purpose, json_mode=True):
+    """Fallback chain in AI_ORDER (default Gemini -> Sentinel-RCA). Rules are the last resort (caller)."""
+    for name in config.AI_ORDER:
+        if name in PROVIDERS:
+            text, label = PROVIDERS[name](prompt, purpose, json_mode)
+            if text:
+                return text, label
+    return None, None
+
+
+def parse_json(text):
+    """Accept plain JSON or JSON wrapped in ```json fences / extra words."""
+    t = (text or "").strip()
+    if t.startswith("```"):
+        t = t.strip("`")
+        t = t[t.find("{"):] if "{" in t else t
+    try:
+        obj = json.loads(t)
+    except Exception:
+        a, b = t.find("{"), t.rfind("}")
+        obj = json.loads(t[a:b + 1])
+    return obj[0] if isinstance(obj, list) else obj
 
 
 PROMPT = """You are Sentinel, a JARVIS-style AI site reliability engineer.
@@ -127,23 +199,26 @@ def evaluate(result, ctx, logs):
             "root_in_incident": root_ok, "passed": passed}
 
 
+def build_prompt(ctx, logs, victim_logs="(none)"):
+    """The exact prompt Sentinel sends. Also used to export training data for Adaption."""
+    return PROMPT.format(service=ctx["service"], victims=ctx.get("victims") or "none",
+                         failure_type=ctx["failure_type"], signals=[s["text"] for s in ctx["signals"]],
+                         prediction=(ctx.get("prediction") or {}).get("text", "none"),
+                         metrics=ctx["metrics"], baseline=ctx.get("baseline", []), deploys=ctx.get("deploys", "none"),
+                         kb=(ctx.get("kb") or {}).get("text", "Never seen before"), logs=logs, victim_logs=victim_logs)
+
+
 def diagnose(ctx):
     """ctx: service, victims, failure_type, signals, metrics, baseline, prediction, deploys, kb."""
     logs, dropped = get_logs(ctx["service"])
     victim_logs = "\n".join(get_logs(v, 6)[0][-400:] for v in ctx["victims"]) or "(none)"
-    prompt = PROMPT.format(service=ctx["service"], victims=ctx["victims"] or "none",
-                           failure_type=ctx["failure_type"], signals=[s["text"] for s in ctx["signals"]],
-                           prediction=(ctx.get("prediction") or {}).get("text", "none"),
-                           metrics=ctx["metrics"], baseline=ctx["baseline"], deploys=ctx["deploys"],
-                           kb=ctx["kb"]["text"], logs=logs, victim_logs=victim_logs)
-    text, model = _call(prompt, "diagnosis")
+    prompt = build_prompt(ctx, logs, victim_logs)
+    text, label = _call(prompt, "diagnosis")
     result = None
     if text:
         try:
-            result = json.loads(text)
-            if isinstance(result, list):
-                result = result[0]
-            result["source"] = f"gemini ({model})"
+            result = parse_json(text)
+            result["source"] = label
         except Exception as e:
             print("AI returned bad JSON:", e)
     if not result:
@@ -191,10 +266,10 @@ Question: {question}"""
 
 
 def ask(question, context):
-    text, model = _call(ASK_PROMPT.format(context=json.dumps(context, default=str)[:6000], question=question),
+    text, label = _call(ASK_PROMPT.format(context=json.dumps(context, default=str)[:6000], question=question),
                         "chat", json_mode=False)
     if text:
-        return {"answer": text.strip(), "source": f"gemini ({model})"}
+        return {"answer": text.strip(), "source": label}
     # fallback answer without AI
     bad = [s for s, v in context.get("services", {}).items() if not v.get("healthy")]
     open_inc = context.get("open_incidents", [])
