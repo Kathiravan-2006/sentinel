@@ -1,178 +1,209 @@
-import time, threading, statistics, requests
-import os
-from fastapi.responses import FileResponse
-from datetime import datetime
-from fastapi import FastAPI, HTTPException
+"""Sentinel API server.  Run:  uvicorn monitor:app --port 9000 --no-access-log
+Serves the React dashboard (dashboard/dist) at http://localhost:9000"""
+import copy, os, threading, time
+import requests
+from fastapi import FastAPI, HTTPException, Body
 from fastapi.middleware.cors import CORSMiddleware
-from ai import diagnose
-from healer import execute, plan_for
+from fastapi.responses import PlainTextResponse, FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
-SERVICES = {
-    "frontend": "http://localhost:8001",
-    "orders":   "http://localhost:8002",
-    "payments": "http://localhost:8003",
-}
-AUTO_CONFIDENCE = 80     # AI must be this sure to fix without asking
-history = {s: [] for s in SERVICES}
-latest, incidents, open_incident = {}, [], {}
-MIN_JUMP = {"mem": 80, "lat": 200, "cpu": 50}
-strikes = {s: 0 for s in SERVICES}
-series = {s: [] for s in SERVICES}   # every reading, for charts
-
-def now():
-    return datetime.now().strftime("%H:%M:%S")
-
-def log(inc, text):
-    inc.setdefault("timeline", []).append({"time": now(), "event": text})
-    print(f"[{now()}] #{inc['id']} {text}")
-
-def check(base):
-    try:
-        requests.get(base + "/", timeout=3)
-        m = requests.get(base + "/metrics", timeout=3).json()
-        return {"up": True, "cpu": m["cpu_percent"], "mem": m["memory_mb"],
-                "lat": m["latency_ms"], "errors": m["errors"]}
-    except Exception:
-        return {"up": False, "cpu": 0, "mem": 0, "lat": 0, "errors": 0}
-
-def detect(name, cur):
-    if not cur["up"]:
-        return ["Service is DOWN (not responding)"]
-    reasons = []
-    h = history[name][-20:]
-    if len(h) >= 5:
-        for key, label in [("mem", "Memory"), ("lat", "Latency"), ("cpu", "CPU")]:
-            vals = [x[key] for x in h]
-            mean = statistics.mean(vals)
-            sd = statistics.pstdev(vals) or 1
-            z = (cur[key] - mean) / sd
-            if z > 3 and cur[key] - mean > MIN_JUMP[key]:
-                reasons.append(f"{label} anomaly: {cur[key]} vs normal {mean:.1f} (z-score {z:.1f})")
-    if cur["mem"] > 300:
-        reasons.append(f"Memory {cur['mem']} MB is above the 300 MB safe limit")
-    if cur["lat"] > 500:
-        reasons.append(f"Response time {cur['lat']} ms is above 500 ms")
-    strikes[name] = strikes[name] + 1 if reasons else 0
-    return reasons if strikes[name] >= 2 else []
-
-def run_ai(inc, name):
-    log(inc, "🧠 AI investigating logs and metrics...")
-    d = diagnose(inc, history[name][-5:])
-    inc["diagnosis"] = d
-    log(inc, f"🧠 Root cause: {d.get('root_cause')}")
-    log(inc, f"🤖 {d.get('jarvis_line')}")
-    action = d.get("recommended_action", "none")
-    is_down = any("DOWN" in r for r in inc["reasons"])
-    safe = (not d.get("risky")) and int(d.get("confidence", 0)) >= AUTO_CONFIDENCE
-    if action == "none" and not is_down:
-        log(inc, "AI recommends no action. Watching.")
-    elif is_down or safe:
-        log(inc, f"⚡ Auto-approved '{action}' (safe, confidence {d.get('confidence')}%)")
-        heal(inc, name, action)
-    else:
-        inc["status"] = "awaiting_approval"
-        log(inc, f"⏸ Waiting for human approval to '{action}'")
-
-def heal(inc, name, first_action):
-    inc["status"] = "healing"
-    for action in plan_for(first_action):
-        log(inc, f"🔧 Executing: {action} {name}")
-        ok, out = execute(action, name)
-        inc.setdefault("actions", []).append({"time": now(), "action": action, "success": ok, "output": out})
-        if not ok:
-            log(inc, f"❌ {action} command failed, trying next fix")
-            continue
-        inc["status"] = "verifying"
-        log(inc, "🔍 Verifying recovery...")
-        for _ in range(12):                      # up to ~36 seconds
-            time.sleep(3)
-            if inc["status"] == "resolved":
-                log(inc, f"✅ Verified healthy after '{action}'")
-                return
-        log(inc, f"⚠️ '{action}' did not fix it, trying next strategy")
-    inc["status"] = "failed"
-    log(inc, "🛑 All fixes failed. Human engineer needed.")
-
-def loop():
-    while True:
-        for name, base in SERVICES.items():
-            cur = check(base)
-            reasons = detect(name, cur)
-            cur["healthy"] = not reasons
-            cur["time"] = now()
-            latest[name] = cur
-            series[name] = (series[name] + [{"t": cur["time"], "mem": cur["mem"], "lat": cur["lat"], "cpu": cur["cpu"]}])[-60:]
-            if not reasons:
-                history[name].append(cur)
-                if name in open_incident:
-                    inc = open_incident.pop(name)
-                    inc["status"] = "resolved"
-                    inc["resolved_at"] = now()
-                    log(inc, f"✅ RESOLVED {name}")
-            elif name not in open_incident:
-                inc = {"id": len(incidents) + 1, "service": name, "status": "open",
-                       "started_at": now(), "reasons": reasons, "metrics": cur}
-                incidents.append(inc)
-                open_incident[name] = inc
-                log(inc, f"🚨 INCIDENT on {name}: {reasons}")
-                threading.Thread(target=run_ai, args=(inc, name), daemon=True).start()
-            else:
-                open_incident[name]["reasons"] = reasons
-                open_incident[name]["metrics"] = cur
-        time.sleep(3)
-
-threading.Thread(target=loop, daemon=True).start()
+import config, db, agents, knowledge, prioritizer, reports, ai, healer
+from correlator import graph_view
 
 app = FastAPI(title="Sentinel")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+
+@app.on_event("startup")
+def startup():
+    db.conn()
+    agents.start()
+
+
 def find(inc_id):
-    for inc in incidents:
-        if inc["id"] == inc_id:
-            return inc
+    with agents.LOCK:
+        for inc in agents.incidents:
+            if inc["id"] == inc_id:
+                return inc
     raise HTTPException(404, "Incident not found")
 
-@app.get("/status")
+
+def snap(obj):
+    with agents.LOCK:
+        return copy.deepcopy(obj)
+
+
+# ---------------------------------------------------------------- read APIs
+@app.get("/api/status")
 def status():
-    return latest
+    with agents.LOCK:
+        latest = copy.deepcopy(agents.latest)
+        preds = copy.deepcopy(agents.predictions)
+    open_inc = agents.open_incidents()
+    for s, v in latest.items():
+        v["prediction"] = next((p for p in preds.get(s, {}).values() if p.get("alert")), None) \
+            or max(preds.get(s, {}).values(), key=lambda p: p.get("slope") or 0, default=None)
+        v["impact"] = config.BUSINESS_IMPACT.get(s)
+    all_inc = snap(agents.incidents)
+    return {
+        "services": latest,
+        "graph": graph_view(latest, open_inc),
+        "summary": {
+            "healthy": sum(1 for v in latest.values() if v.get("healthy")),
+            "total": len(config.SERVICES),
+            "open": len(open_inc),
+            "resolved": sum(1 for i in all_inc if i["status"] == "resolved"),
+            "auto_healed": sum(1 for i in all_inc if i["status"] == "resolved"
+                               and i.get("resolution") not in (None, "self-recovered")),
+            "predicted": sum(1 for i in all_inc if i.get("kind") == "predicted"),
+            "correlated": sum(len(i.get("victims") or []) for i in all_inc),
+            "kb_skips": db.q("SELECT COUNT(*) AS n FROM ai_usage WHERE skipped=1", one=True)["n"],
+            "surge": time.time() < agents.traffic["surge_until"],
+            "surge_left_s": max(0, round(agents.traffic["surge_until"] - time.time())),
+            "ai_enabled": bool(ai.client()),
+            "model": config.GEMINI_MODEL,
+        },
+    }
 
-@app.get("/incidents")
-def get_incidents():
-    return incidents[::-1]
 
-@app.get("/history/{service}")
-def get_history(service: str):
-    return history.get(service, [])[-60:]
+@app.get("/api/incidents")
+def incidents():
+    all_inc = snap(agents.incidents)
+    ranked = prioritizer.ranked(all_inc)
+    ranked_ids = {i["id"] for i in ranked}
+    rest = [i for i in all_inc[::-1] if i["id"] not in ranked_ids][:40]
+    return {"ranked": ranked, "history": rest}
 
-@app.post("/incidents/{inc_id}/approve")
+
+@app.get("/api/incidents/{inc_id}")
+def incident(inc_id: int):
+    return snap(find(inc_id))
+
+
+@app.get("/api/series")
+def series():
+    return snap(agents.series)
+
+
+@app.get("/api/agents")
+def agent_board():
+    return agents.board.snapshot()
+
+
+@app.get("/api/knowledge")
+def kb():
+    return knowledge.all_entries()
+
+
+@app.get("/api/deployments")
+def deployments():
+    return db.deployments(20)
+
+
+@app.get("/api/cost")
+def cost():
+    return reports.cost_report(snap(agents.series), snap(agents.latest), snap(agents.incidents),
+                               time.time() < agents.traffic["surge_until"])
+
+
+@app.get("/api/incidents/{inc_id}/report.md")
+def report(inc_id: int):
+    md = reports.incident_markdown(snap(find(inc_id)))
+    return PlainTextResponse(md, media_type="text/markdown",
+                             headers={"Content-Disposition": f'attachment; filename="sentinel-incident-{inc_id}.md"'})
+
+
+@app.get("/api/report.md")
+def full_report():
+    md = reports.summary_markdown(snap(agents.incidents), knowledge.all_entries(), cost())
+    return PlainTextResponse(md, media_type="text/markdown",
+                             headers={"Content-Disposition": 'attachment; filename="sentinel-report.md"'})
+
+
+# ---------------------------------------------------------------- actions
+@app.post("/api/incidents/{inc_id}/approve")
 def approve(inc_id: int):
     inc = find(inc_id)
-    if inc["status"] != "awaiting_approval":
+    if inc["status"] not in ("awaiting_approval", "failed", "watching"):
         return {"message": f"Incident is {inc['status']}, nothing to approve"}
-    action = inc.get("diagnosis", {}).get("recommended_action", "restart")
-    log(inc, f"👤 Human APPROVED '{action}'")
-    threading.Thread(target=heal, args=(inc, inc["service"], action), daemon=True).start()
+    agents.approve(inc)
     return {"message": "Approved, healing started"}
 
-@app.post("/incidents/{inc_id}/reject")
+
+@app.post("/api/incidents/{inc_id}/reject")
 def reject(inc_id: int):
     inc = find(inc_id)
-    inc["status"] = "rejected"
-    log(inc, "👤 Human REJECTED the fix")
+    if inc["status"] in agents.FINAL:
+        return {"message": f"Incident is already {inc['status']}"}
+    agents.reject(inc)
     return {"message": "Rejected"}
 
-@app.get("/series")
-def get_series():
-    return series
 
-@app.post("/chaos/{service}/{kind}")
+@app.post("/api/chaos/{service}/{kind}")
 def chaos(service: str, kind: str):
+    if service not in config.SERVICES:
+        raise HTTPException(404, "Unknown service")
+    if kind == "traffic":
+        agents.traffic["surge_until"] = time.time() + 60
+        agents.board.say("watcher", f"🌊 Traffic surge started: {config.SURGE_TRAFFIC_RPS:.0f} req/s for 60 s")
+        return {"message": "Traffic surge for 60 seconds"}
+    if kind not in ("memory", "cpu", "crash"):
+        raise HTTPException(400, "kind must be memory, cpu, crash or traffic")
     try:
-        requests.post(f"{SERVICES[service]}/chaos/{kind}", timeout=2)
+        requests.post(f"{config.SERVICES[service]}/chaos/{kind}", timeout=2)
     except Exception:
         pass   # a crash closes the connection, which is expected
+    agents.board.say("watcher", f"💥 Chaos injected: {kind} on {service}")
     return {"message": f"Chaos '{kind}' injected into {service}"}
 
-@app.get("/")
-def dashboard():
-    return FileResponse(os.path.join(os.path.dirname(__file__), "..", "dashboard", "index.html"))    
+
+@app.post("/api/deploy/{service}/{version}")
+def deploy(service: str, version: str):
+    if service not in config.VERSIONED or version not in ("v1", "v2"):
+        raise HTTPException(400, "Only orders v1/v2 can be deployed in this demo")
+    threading.Thread(target=agents.deploy, args=(service, version), daemon=True).start()
+    return {"message": f"Deploying {service} {version}..."}
+
+
+@app.post("/api/scale/{service}/{extra}")
+def scale(service: str, extra: int):
+    if service not in config.SCALABLE:
+        raise HTTPException(400, f"{service} is not scalable")
+    threading.Thread(target=agents.manual_scale, args=(service, extra), daemon=True).start()
+    return {"message": f"Scaling {service} to {1 + extra} container(s)"}
+
+
+@app.post("/api/ask")
+def ask(payload: dict = Body(...)):
+    q = str(payload.get("question", ""))[:500]
+    if not q.strip():
+        return {"answer": "Sir, please ask me something.", "source": "rules"}
+    st = status()
+    ctx = {"services": {s: {k: v.get(k) for k in ("up", "healthy", "cpu", "mem", "lat", "rps", "error_rate",
+                                                     "version", "replicas", "signals")}
+                        for s, v in st["services"].items()},
+           "summary": st["summary"],
+           "open_incidents": [{k: i.get(k) for k in ("id", "service", "victims", "failure_type", "status", "priority")}
+                              | {"root_cause": (i.get("diagnosis") or {}).get("root_cause")}
+                              for i in prioritizer.ranked(snap(agents.incidents))],
+           "recent_incidents": [{k: i.get(k) for k in ("id", "service", "failure_type", "status", "resolution", "mttr_s")}
+                                for i in snap(agents.incidents)[-8:]],
+           "knowledge_base": knowledge.all_entries()[:10],
+           "deployments": db.deployments(5)}
+    return ai.ask(q, ctx)
+
+
+# ---------------------------------------------------------------- dashboard
+if os.path.isdir(os.path.join(config.DASHBOARD_DIST, "assets")):
+    app.mount("/assets", StaticFiles(directory=os.path.join(config.DASHBOARD_DIST, "assets")), name="assets")
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def dashboard(path: str = ""):
+    index = os.path.join(config.DASHBOARD_DIST, "index.html")
+    if path.startswith("api/"):
+        raise HTTPException(404)
+    if os.path.exists(index):
+        return FileResponse(index)
+    return HTMLResponse("<h2>Sentinel API is running.</h2><p>Dashboard not built yet: run "
+                        "<code>npm install</code> and <code>npm run build</code> inside the dashboard folder.</p>")

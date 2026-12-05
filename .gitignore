@@ -2,3 +2,6 @@
 node_modules/
 __pycache__/
 *.db
+.venv/
+venv/
+# dashboard/dist is committed on purpose so the cloud VM does not need Node.js

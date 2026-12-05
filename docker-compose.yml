@@ -1,13 +1,48 @@
+# Demo microservices that Sentinel watches and heals.
+# Call chain: frontend -> orders -> payments
+name: sentinel
+
+x-service: &service
+  image: sentinel-demo-service:latest
+  build: ./demo-app/service
+  mem_limit: 450m        # a real memory leak ends in an OOM crash, so prediction matters
+
 services:
   frontend:
-    build: ./demo-app/service
-    environment: [SERVICE_NAME=frontend]
+    <<: *service
+    environment:
+      - SERVICE_NAME=frontend
+      - DOWNSTREAM=http://orders-pool:8000
     ports: ["8001:8000"]
+
   orders:
-    build: ./demo-app/service
-    environment: [SERVICE_NAME=orders]
+    <<: *service
+    environment:
+      - SERVICE_NAME=orders
+      - DOWNSTREAM=http://payments:8000
+      - APP_VERSION=${ORDERS_VERSION:-v1}   # Sentinel deploys v2 / rolls back to v1 with this
+      - WORK_MS=40
     ports: ["8002:8000"]
+    networks:
+      default:
+        aliases: [orders-pool]           # frontend load-balances over every orders container
+
+  # Extra orders containers, created only when Sentinel scales out.
+  # They have no host port, so "--scale orders-replica=N" never clashes on ports.
+  orders-replica:
+    <<: *service
+    profiles: ["scale"]
+    environment:
+      - SERVICE_NAME=orders
+      - DOWNSTREAM=http://payments:8000
+      - APP_VERSION=${ORDERS_VERSION:-v1}
+      - WORK_MS=40
+    networks:
+      default:
+        aliases: [orders-pool]
+
   payments:
-    build: ./demo-app/service
-    environment: [SERVICE_NAME=payments]
+    <<: *service
+    environment:
+      - SERVICE_NAME=payments
     ports: ["8003:8000"]

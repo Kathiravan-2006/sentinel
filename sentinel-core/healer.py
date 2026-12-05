@@ -1,24 +1,86 @@
+"""Executes ONLY allow-listed docker compose commands (safety guardrail).
+Restart, recreate, rollback (deploy previous version), scale out / in."""
 import os, subprocess
+import config
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-
-COMMANDS = {
-    "restart":  lambda s: ["docker", "compose", "restart", s],
-    "recreate": lambda s: ["docker", "compose", "up", "-d", "--force-recreate", s],
-    "rollback": lambda s: ["docker", "compose", "up", "-d", "--force-recreate", s],  # back to last good image
-}
 FALLBACK_ORDER = ["restart", "recreate"]
+versions = {}          # service -> version currently running (kept fresh by the Watcher)
 
-def plan_for(first):
-    plan = [first] if first in COMMANDS else []
+
+def plan_for(first, alternative=None):
+    plan = [first] if first in ("restart", "recreate", "rollback", "scale") else []
+    if alternative in ("restart", "recreate") and alternative not in plan:
+        plan.append(alternative)
     return plan + [a for a in FALLBACK_ORDER if a not in plan]
 
-def execute(action, service):
-    if action not in COMMANDS:            # safety: only allow-listed actions
-        return False, f"Action '{action}' is not allowed"
+
+def _env(extra=None):
+    env = dict(os.environ)
+    for svc, var in config.VERSIONED.items():
+        if versions.get(svc):
+            env[var] = versions[svc]          # keep the running version when recreating
+    env.update(extra or {})
+    return env
+
+
+def run(cmd, env=None, timeout=150):
     try:
-        r = subprocess.run(COMMANDS[action](service), cwd=ROOT,
-                           capture_output=True, text=True, timeout=90)
-        return r.returncode == 0, (r.stdout + r.stderr)[-500:]
+        r = subprocess.run(cmd, cwd=config.ROOT, capture_output=True, text=True, timeout=timeout, env=env or _env())
+        return r.returncode == 0, ((r.stdout or "") + (r.stderr or ""))[-600:] or "ok"
     except Exception as e:
         return False, str(e)
+
+
+def replica_count(service):
+    """How many extra copies are running (0 = only the main container)."""
+    extra = config.SCALABLE.get(service)
+    if not extra:
+        return 0
+    try:
+        r = subprocess.run(["docker", "compose", "--profile", "scale", "ps", "-q", extra],
+                           cwd=config.ROOT, capture_output=True, text=True, timeout=20)
+        return len([l for l in r.stdout.splitlines() if l.strip()]) if r.returncode == 0 else 0
+    except Exception:
+        return 0
+
+
+def deploy(service, version):
+    """Deploy a version (used for the bad-deploy demo and for rollback)."""
+    var = config.VERSIONED.get(service)
+    if not var:
+        return False, f"{service} is not a versioned service"
+    targets = [service]
+    profile = []
+    if replica_count(service) > 0:
+        targets.append(config.SCALABLE[service])
+        profile = ["--profile", "scale"]
+    ok, out = run(["docker", "compose", *profile, "up", "-d", "--no-deps", *targets], env=_env({var: version}))
+    if ok:
+        versions[service] = version
+    return ok, out
+
+
+def scale(service, extra_replicas):
+    extra = config.SCALABLE.get(service)
+    if not extra:
+        return False, f"{service} is not scalable"
+    n = max(0, min(config.MAX_REPLICAS - 1, int(extra_replicas)))
+    return run(["docker", "compose", "--profile", "scale", "up", "-d", "--no-deps",
+                "--scale", f"{extra}={n}", extra])
+
+
+def execute(action, service, ctx=None):
+    """Run one allow-listed action. Returns (ok, output)."""
+    ctx = ctx or {}
+    if action == "restart":
+        return run(["docker", "compose", "restart", service])
+    if action == "recreate":
+        return run(["docker", "compose", "up", "-d", "--no-deps", "--force-recreate", service])
+    if action == "rollback":
+        prev = ctx.get("rollback_to")
+        if not prev:
+            return False, "No previous version recorded"
+        return deploy(service, prev)
+    if action == "scale":
+        return scale(service, replica_count(service) + 2)
+    return False, f"Action '{action}' is not allowed"
