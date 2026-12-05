@@ -1,4 +1,4 @@
-import os, json, subprocess
+import os, json, subprocess, time
 from dotenv import load_dotenv
 from google import genai
 
@@ -12,7 +12,8 @@ def get_logs(service, n=30):
     try:
         out = subprocess.run(["docker", "compose", "logs", service, "--tail", str(n), "--no-color"],
                              cwd=ROOT, capture_output=True, text=True, timeout=15)
-        return out.stdout[-4000:]
+        lines = [l for l in out.stdout.splitlines() if "/chaos" not in l]
+        return "\n".join(lines)[-4000:]
     except Exception as e:
         return f"(could not read logs: {e})"
 
@@ -47,13 +48,21 @@ def diagnose(inc, baseline):
     logs = get_logs(inc["service"])
     prompt = PROMPT.format(service=inc["service"], reasons=inc["reasons"],
                            metrics=inc["metrics"], baseline=baseline, logs=logs)
-    try:
-        r = client.models.generate_content(model=MODEL, contents=prompt,
-                                           config={"response_mime_type": "application/json"})
-        result = json.loads(r.text)
-        result["source"] = "gemini"
-    except Exception as e:
-        print("AI error, using rules:", e)
+    result = None
+    for model in [MODEL, "gemini-2.5-flash", "gemini-2.5-flash-lite"]:
+        for attempt in range(2):
+            try:
+                r = client.models.generate_content(model=model, contents=prompt,
+                                                   config={"response_mime_type": "application/json"})
+                result = json.loads(r.text)
+                result["source"] = f"gemini ({model})"
+                break
+            except Exception as e:
+                print(f"AI error on {model} (try {attempt + 1}):", str(e)[:120])
+                time.sleep(2)
+        if result:
+            break
+    if not result:
         result = rule_based(inc)
     # guardrails: check what the AI says before we trust it
     if result.get("recommended_action") not in ALLOWED_ACTIONS:
