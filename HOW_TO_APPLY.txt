@@ -1,0 +1,89 @@
+SENTINEL ON RENDER (always-on link, free plan)
+==============================================
+
+What this adds: a "cloud mode" so Sentinel + the ShopEase demo run in ONE container on Render.
+Your laptop setup (docker compose + port 9000 + Cloudflare tunnel) keeps working exactly as before.
+More detail: docs\RENDER_DEPLOY.md
+
+
+PART 1. Copy the files and push to GitHub (PowerShell, about 3 minutes)
+------------------------------------------------------------------------
+1. Download sentinel-render.zip to your Downloads folder. Then paste these lines one by one:
+
+   Remove-Item -Recurse -Force "$HOME\Downloads\sentinel-render" -ErrorAction SilentlyContinue
+   Expand-Archive "$HOME\Downloads\sentinel-render.zip" -DestinationPath "$HOME\Downloads\sentinel-render"
+   Copy-Item "$HOME\Downloads\sentinel-render\sentinel-render\*" C:\sentinel\ -Recurse -Force
+
+2. Check the tests still pass (should say 22 passed):
+
+   cd C:\sentinel\sentinel-core
+   ..\.venv\Scripts\python.exe -m pytest -q
+
+3. Push to GitHub:
+
+   cd C:\sentinel
+   git add Dockerfile .dockerignore render.yaml CHANGES.md docs sentinel-core demo-app
+   git commit -m "Add Render cloud mode"
+   git push
+
+   (If it says "nothing to commit", the files were not copied: repeat step 1.)
+   Open your repo on github.com and check that "Dockerfile" and "render.yaml" are in the top folder.
+   Also check that dashboard\dist is on GitHub (Render uses the built dashboard from there).
+
+If Sentinel is running on your laptop, restart it once (Ctrl+C, then start uvicorn again) so it
+uses the new files. Nothing else changes locally.
+
+
+PART 2. Create the Render service (click by click, about 10 minutes incl. first build)
+---------------------------------------------------------------------------------------
+1. Go to https://render.com and click "Get Started". Sign up with GitHub (easiest).
+   The free plan does not ask for a credit card.
+2. In the Render Dashboard click "+ New" (top right) > "Web Service".
+3. Source: choose "Git Provider" > GitHub. If asked, click to give Render access to your repo
+   (choose "Only select repositories" and pick your sentinel repo). Then select the repo.
+4. Fill in the form:
+     Name:       sentinel          (your link becomes https://sentinel-xxxx.onrender.com)
+     Language:   Docker            (Render should pick this by itself because of the Dockerfile)
+     Branch:     main              (or whatever branch you push to)
+     Region:     Singapore (or the region closest to you and the judges)
+     Root Directory: leave empty
+     Instance Type / plan: Free   ($0, 512 MB, 0.1 CPU)
+5. Environment Variables: click "Add Environment Variable":
+     Key: GEMINI_API_KEY    Value: paste your Gemini key
+   (Optional, add only if you use them: ADAPTION_API_KEY, SENTINEL_RCA_MODEL, AI_ORDER.)
+   Do NOT add PORT. Render sets it by itself.
+6. Click "Advanced" and set:
+     Health Check Path:  /healthz
+     Dockerfile Path:    ./Dockerfile   (usually already filled in)
+7. Click "Deploy Web Service".
+8. Wait for the log to say "Your service is live" (first build: about 3-6 minutes).
+   In the Logs you should also see:  [cloud mode] demo services ready; Sentinel is watching
+9. Copy the URL at the top of the page (https://sentinel-xxxx.onrender.com) and open:
+     https://sentinel-xxxx.onrender.com/judge   Judge Mode
+     https://sentinel-xxxx.onrender.com/links   all links on one page (good for phones)
+     https://sentinel-xxxx.onrender.com/shop    ShopEase store
+     https://sentinel-xxxx.onrender.com/        Ops dashboard
+
+Later changes: every "git push" redeploys automatically (Auto-Deploy is on by default).
+
+
+IMPORTANT: THE FREE PLAN SLEEPS
+-------------------------------
+- After 15 minutes with no visitors it goes to sleep. The next visit wakes it in about 1 minute
+  (a Render loading page shows meanwhile). Open the link yourself 2 minutes before judging.
+- While a /judge tab is open it stays awake (the page refreshes every 1.5 s).
+- When it sleeps or redeploys, the incident history and knowledge base start empty.
+  Scenario 5 "It learns" needs two earlier payments crashes (run scenario 1 first), same as locally.
+- Free plan = 0.1 CPU, so pages are a little slower than on your laptop. Each scenario still
+  recovers in about 6-20 seconds in our test.
+
+Send judges BOTH links: the Render link (always on) and your Cloudflare tunnel (faster, while your laptop runs).
+
+
+Troubleshooting
+---------------
+- Build fails with "COPY dashboard/dist ... not found": dashboard\dist is not on GitHub.
+  Run:  cd C:\sentinel ;  git add -f dashboard/dist ;  git commit -m "Add dashboard build" ;  git push
+- Page says "AI unavailable" / rules: GEMINI_API_KEY is missing or wrong. Fix it in Render >
+  your service > Environment, then "Save, rebuild, and deploy".
+- "Exited with status 137" or out of memory in the Logs: tell me, the limits can be lowered.

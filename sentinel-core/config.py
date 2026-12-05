@@ -5,6 +5,11 @@ from dotenv import load_dotenv
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 load_dotenv(os.path.join(ROOT, ".env"))
 
+# "docker" (default): demo services are docker compose containers (your laptop / VM).
+# "cloud": one container (Render). The demo services run as processes inside it (procman.py).
+MODE = os.getenv("SENTINEL_MODE", "docker").strip().lower()
+CLOUD = MODE == "cloud"
+
 # Where each service answers. On a cloud VM this is still localhost (same machine).
 SERVICE_HOST = os.getenv("SERVICE_HOST", "localhost")
 SERVICES = {
@@ -28,16 +33,19 @@ VERSIONED = {"orders": "ORDERS_VERSION"}
 
 POLL_SECONDS = 3
 AUTO_CONFIDENCE = int(os.getenv("AUTO_CONFIDENCE", "80"))   # AI must be this sure to act without a human
-MEM_LIMIT_MB = 300
-LAT_LIMIT_MS = 500
+# Cloud mode has 512 MB for everything, so the memory demo uses a smaller leak and limit.
+MEM_LIMIT_MB = int(os.getenv("MEM_LIMIT_MB", "150" if CLOUD else "300"))
+LAT_LIMIT_MS = int(os.getenv("LAT_LIMIT_MS", "1500" if CLOUD else "500"))
 CPU_LIMIT = 85
 ERROR_RATE_LIMIT = 0.2    # 20 % failed requests
-MIN_JUMP = {"mem": 80, "lat": 200, "cpu": 50}
+MIN_JUMP = {"mem": 80, "lat": 500 if CLOUD else 200, "cpu": 50}   # cloud: latency is noisier on 0.1 CPU
 STRIKES_NEEDED = 2        # noise filter: problem must be seen twice in a row
 
 # Synthetic users: requests per second sent to the frontend so latency and errors are real.
-BASE_TRAFFIC_RPS = float(os.getenv("BASE_TRAFFIC_RPS", "2"))
-SURGE_TRAFFIC_RPS = float(os.getenv("SURGE_TRAFFIC_RPS", "30"))
+# Cloud mode (0.1 CPU on Render free) sends less traffic; each orders copy has a fixed capacity instead.
+BASE_TRAFFIC_RPS = float(os.getenv("BASE_TRAFFIC_RPS", "1" if CLOUD else "2"))
+SURGE_TRAFFIC_RPS = float(os.getenv("SURGE_TRAFFIC_RPS", "3.5" if CLOUD else "30"))
+POLL_TIMEOUT_S = float(os.getenv("POLL_TIMEOUT_S", "5" if CLOUD else "2.5"))
 
 DB_PATH = os.getenv("SENTINEL_DB", os.path.join(os.path.dirname(__file__), "sentinel.db"))
 DASHBOARD_DIST = os.path.join(ROOT, "dashboard", "dist")

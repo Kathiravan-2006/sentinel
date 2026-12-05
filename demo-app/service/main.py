@@ -17,8 +17,17 @@ NAME = os.getenv("SERVICE_NAME", "service")
 VERSION = os.getenv("APP_VERSION", "v1")
 DOWNSTREAM = os.getenv("DOWNSTREAM", "")      # e.g. http://orders-pool:8000
 WORK_MS = float(os.getenv("WORK_MS", "4"))      # CPU work per request (makes traffic matter)
-HOST = socket.gethostname()
+HOST = os.getenv("INSTANCE_NAME") or socket.gethostname()
 PAYMENTS_URL = os.getenv("PAYMENTS_URL", "")    # frontend only: used by the ShopEase status banner
+# Cloud mode only (one Render container, see sentinel-core/procman.py). Unset in docker mode = old behaviour.
+POOL_FILE = os.getenv("POOL_FILE", "")            # list of orders copies to load-balance over (scale out)
+CAPACITY_SLOTS = int(os.getenv("CAPACITY_SLOTS", "0"))  # >0: each copy serves this many requests at a time
+SLOT_MS = float(os.getenv("SLOT_MS", "0"))        # time one request holds a slot
+SLOT_DEADLINE_S = float(os.getenv("SLOT_DEADLINE_S", "2.5"))  # caller gave up by then: skip the work
+LAT_WINDOW_S = float(os.getenv("LAT_WINDOW_S", "0"))  # >0: latency = requests of the last N seconds only
+CHAOS_LEAK_MB = int(os.getenv("CHAOS_LEAK_MB", "10"))   # memory leaked per second by the memory chaos
+MEM_CAP_MB = float(os.getenv("MEM_CAP_MB", "0"))  # >0: act like a container memory limit (OOM-kill)
+CPU_CORES = float(os.getenv("CPU_CORES", "0"))    # >0: report CPU as % of this many cores
 SHOP_HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shop.html")
 
 app = FastAPI(title=f"{NAME} service")
@@ -31,6 +40,8 @@ state = {"slow": 0.0, "requests": 0, "errors": 0, "dep_errors": 0, "lat": []}
 lock = threading.Lock()
 proc = psutil.Process()
 proc.cpu_percent(None)
+slots = threading.BoundedSemaphore(CAPACITY_SLOTS) if CAPACITY_SLOTS > 0 else None
+_pool = {"mtime": None, "urls": []}
 
 
 def busy_work(ms):
@@ -41,9 +52,37 @@ def busy_work(ms):
         x = hashlib.sha256(x).digest()
 
 
+def pool_urls():
+    """Cloud mode: Sentinel writes the running orders copies to POOL_FILE when it scales."""
+    try:
+        m = os.path.getmtime(POOL_FILE)
+        if m != _pool["mtime"]:
+            with open(POOL_FILE) as f:
+                _pool["urls"] = [l.strip() for l in f if l.strip()]
+            _pool["mtime"] = m
+    except OSError:
+        pass
+    return _pool["urls"]
+
+
+def capacity_wait():
+    """Cloud mode: a copy can serve only CAPACITY_SLOTS requests at once (like a fixed
+    worker / connection pool). Extra requests queue up, so a surge really slows this copy
+    down and scaling out really adds capacity, without needing a lot of CPU."""
+    if slots:
+        queued = time.time()
+        with slots:
+            if time.time() - queued < SLOT_DEADLINE_S:   # the caller timed out already: don't do the work
+                time.sleep(SLOT_MS / 1000)
+
+
 def pick_downstream():
     """Client-side load balancing: if a service is scaled to several
     containers, Docker DNS returns several IPs. We pick one at random."""
+    if POOL_FILE:
+        urls = pool_urls()
+        if urls:
+            return random.choice(urls)
     u = urlparse(DOWNSTREAM)
     try:
         ips = sorted({a[4][0] for a in socket.getaddrinfo(u.hostname, u.port or 80, proto=socket.IPPROTO_TCP)})
@@ -61,6 +100,8 @@ def record(start, ok_own=True, dep_fail=False):
         if dep_fail:
             state["dep_errors"] += 1
         state["lat"] = (state["lat"] + [ms])[-30:]
+        if LAT_WINDOW_S:
+            state["lat_ts"] = (state.get("lat_ts", []) + [time.time()])[-30:]
 
 
 @app.get("/")
@@ -72,6 +113,7 @@ def home(request: Request):
     start = time.time()
     time.sleep(state["slow"])
     busy_work(WORK_MS)
+    capacity_wait()
 
     # Bad deploy: version v2 has a bug in the "new discount code"
     if VERSION == "v2" and random.random() < 0.45:
@@ -83,7 +125,7 @@ def home(request: Request):
         log.error("OutOfMemory risk: request slow, memory too high")
 
     if DOWNSTREAM:
-        target = urlparse(DOWNSTREAM).hostname
+        target = os.getenv("DOWNSTREAM_NAME") or urlparse(DOWNSTREAM).hostname   # name shown in logs
         try:
             r = requests.get(pick_downstream() + "/", timeout=2.5)
             if r.status_code >= 500:
@@ -198,11 +240,16 @@ async def health():   # async = answers even when worker threads are busy
 @app.get("/metrics")
 async def metrics():
     lat = state["lat"]
+    if LAT_WINDOW_S:
+        with lock:
+            cut = time.time() - LAT_WINDOW_S
+            lat = [l for l, t in zip(state["lat"], state.get("lat_ts", [])) if t >= cut] or lat[-1:]
     return {
         "service": NAME,
         "version": VERSION,
         "host": HOST,
-        "cpu_percent": proc.cpu_percent(None),
+        "cpu_percent": min(100.0, round(proc.cpu_percent(None) / CPU_CORES, 1)) if CPU_CORES > 0
+                       else proc.cpu_percent(None),
         "memory_mb": round(proc.memory_info().rss / 1e6, 1),
         "latency_ms": round(sum(lat) / len(lat), 1) if lat else 0,
         "requests": state["requests"],
@@ -216,9 +263,12 @@ def chaos(kind: str):
     if kind == "memory":
         def grow():
             for _ in range(50):
-                leak.append(bytearray(b"x" * 10_000_000))   # really touches the memory
+                leak.append(bytearray(b"x" * (CHAOS_LEAK_MB * 1_000_000)))   # really touches the memory
                 state["slow"] += 0.02
-                log.warning(f"Memory growing: {len(leak) * 10} MB held by in-process cache (never evicted)")
+                log.warning(f"Memory growing: {len(leak) * CHAOS_LEAK_MB} MB held by in-process cache (never evicted)")
+                if MEM_CAP_MB and proc.memory_info().rss / 1e6 > MEM_CAP_MB:
+                    log.critical(f"OOMKilled: memory above the {MEM_CAP_MB:.0f} MB limit, process killed")
+                    os._exit(137)
                 time.sleep(1)
         threading.Thread(target=grow, daemon=True).start()
     elif kind == "cpu":

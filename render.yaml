@@ -1,0 +1,16 @@
+# Render Blueprint (optional). The manual "New > Web Service" steps in RENDER_DEPLOY.md do the same.
+services:
+  - type: web
+    name: sentinel
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: SENTINEL_MODE
+        value: cloud
+      - key: GEMINI_API_KEY
+        sync: false          # Render asks you to paste the key; it is never stored in GitHub
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite

@@ -1,5 +1,7 @@
 """Executes ONLY allow-listed docker compose commands (safety guardrail).
-Restart, recreate, rollback (deploy previous version), scale out / in."""
+Restart, recreate, rollback (deploy previous version), scale out / in.
+In cloud mode (SENTINEL_MODE=cloud, Render) the same actions run on the demo
+service processes through procman.py instead of docker compose."""
 import os, subprocess
 import config
 
@@ -33,6 +35,9 @@ def run(cmd, env=None, timeout=150):
 
 def replica_count(service):
     """How many extra copies are running (0 = only the main container)."""
+    if config.CLOUD:
+        import procman
+        return procman.replica_count(service)
     extra = config.SCALABLE.get(service)
     if not extra:
         return 0
@@ -49,6 +54,12 @@ def deploy(service, version):
     var = config.VERSIONED.get(service)
     if not var:
         return False, f"{service} is not a versioned service"
+    if config.CLOUD:
+        import procman
+        ok, out = procman.deploy(service, version)
+        if ok:
+            versions[service] = version
+        return ok, out
     targets = [service]
     profile = []
     if replica_count(service) > 0:
@@ -65,6 +76,9 @@ def scale(service, extra_replicas):
     if not extra:
         return False, f"{service} is not scalable"
     n = max(0, min(config.MAX_REPLICAS - 1, int(extra_replicas)))
+    if config.CLOUD:
+        import procman
+        return procman.scale(service, n)
     return run(["docker", "compose", "--profile", "scale", "up", "-d", "--no-deps",
                 "--scale", f"{extra}={n}", extra])
 
@@ -72,6 +86,9 @@ def scale(service, extra_replicas):
 def execute(action, service, ctx=None):
     """Run one allow-listed action. Returns (ok, output)."""
     ctx = ctx or {}
+    if config.CLOUD and action in ("restart", "recreate"):
+        import procman
+        return procman.restart(service)       # a process has no state to keep: both start it fresh
     if action == "restart":
         return run(["docker", "compose", "restart", service])
     if action == "recreate":

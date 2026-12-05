@@ -38,3 +38,30 @@
 | `sentinel-core/tests/test_logic.py` | changed | 19 tests |
 | `docs/ADAPTION.md` | new | click-by-click guide + pitch |
 | `README.md`, `.env.example`, `.gitignore`, `CHANGES.md` | changed | docs and settings |
+
+## Cloud deployment update
+
+| File | Status | Why |
+|---|---|---|
+| `deploy/setup-vm.sh` | rewritten | one command on a fresh VM; asks for the Gemini key, adds 2 GB swap, serves on port 80 (no extra firewall rule), works from any folder, safe to re-run for updates, prints the public links |
+| `deploy/sentinel.service` | changed | template filled in by the script; allowed to use port 80 |
+| `docs/CLOUD_DEPLOYMENT.md` | rewritten | beginner step-by-step guide (Google Cloud free trial) |
+
+# Render cloud mode (always-on link)
+
+Set `SENTINEL_MODE=cloud` (the root `Dockerfile` does this) to run everything in one container on Render.
+Local docker mode is unchanged: every new setting is off unless cloud mode is on. See `docs/RENDER_DEPLOY.md`.
+
+| File | Status | Why |
+|---|---|---|
+| `Dockerfile`, `.dockerignore` | new | one-container image for Render, listens on `$PORT` |
+| `render.yaml` | new | optional Render Blueprint (free plan, Docker, health check `/healthz`) |
+| `sentinel-core/procman.py` | new | runs frontend / orders / payments as processes; restart, rolling deploy / rollback, scale out |
+| `sentinel-core/svcboot.py` | new | pre-loaded fork server, so a restart takes ~1 s on 0.1 CPU |
+| `sentinel-core/config.py` | changed | `SENTINEL_MODE`; smaller traffic, memory and latency limits in cloud mode |
+| `sentinel-core/healer.py` | changed | uses procman instead of docker compose in cloud mode |
+| `sentinel-core/ai.py` | changed | reads service logs from procman in cloud mode |
+| `sentinel-core/monitor.py` | changed | starts the demo services in cloud mode, `/healthz` |
+| `sentinel-core/agents.py` | changed | metrics poll timeout is a setting (5 s in cloud mode) |
+| `demo-app/service/main.py` | changed | optional cloud settings: orders pool file, per-copy capacity, leak size, OOM limit, CPU as % of quota |
+| `docs/RENDER_DEPLOY.md` | new | how cloud mode works and how to deploy |

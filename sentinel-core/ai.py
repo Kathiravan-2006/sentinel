@@ -23,6 +23,11 @@ def client():
 
 def get_logs(service, n=40):
     """Recent container logs, with noise removed (saves tokens = saves money)."""
+    if config.CLOUD:
+        import procman
+        lines = procman.get_logs(service, n).splitlines()
+        keep = [l for l in lines if "/chaos" not in l and '"GET /metrics' not in l and '"GET /health' not in l]
+        return "\n".join(keep)[-3500:], len(lines) - len(keep)
     try:
         out = subprocess.run(["docker", "compose", "logs", service, "--tail", str(n), "--no-color"],
                              cwd=config.ROOT, capture_output=True, text=True, timeout=15)

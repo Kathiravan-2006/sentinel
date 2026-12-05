@@ -124,7 +124,7 @@ class Watcher:
     @staticmethod
     def poll(base):
         try:
-            m = requests.get(base + "/metrics", timeout=2.5).json()
+            m = requests.get(base + "/metrics", timeout=config.POLL_TIMEOUT_S).json()
             return {"up": True, "cpu": m["cpu_percent"], "mem": m["memory_mb"], "lat": m["latency_ms"],
                     "requests": m["requests"], "errors": m["errors"], "dep_errors": m.get("dep_errors", 0),
                     "version": m.get("version", "v1"), "host": m.get("host")}

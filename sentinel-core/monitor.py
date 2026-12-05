@@ -18,7 +18,31 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 @app.on_event("startup")
 def startup():
     db.conn()
-    agents.start()
+    if config.CLOUD:                     # Render: demo services run as processes in this container
+        import procman
+        procman.start_all()
+
+        def boot():                      # 0.1 CPU: services need a while to start; watch them once they answer
+            ready = procman.wait_ready()
+            print(f"[cloud mode] demo services {'ready' if ready else 'still starting'}; Sentinel is watching",
+                  flush=True)
+            agents.start()
+        threading.Thread(target=boot, daemon=True).start()
+    else:
+        agents.start()
+
+
+@app.on_event("shutdown")
+def shutdown():
+    if config.CLOUD:
+        import procman
+        procman.stop_all()
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    """Tiny health check for Render (does not touch the demo services)."""
+    return {"ok": True, "mode": config.MODE}
 
 
 def find(inc_id):
