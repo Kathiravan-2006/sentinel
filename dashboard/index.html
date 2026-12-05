@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>SENTINEL</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      margin: 0;
+      background: #05080f;
+      color: #cfe8ff;
+      font-family: Segoe UI, Arial, sans-serif
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 24px;
+      border-bottom: 1px solid #3df2ff33
+    }
+
+    h1 {
+      margin: 0;
+      color: #3df2ff;
+      letter-spacing: 8px;
+      text-shadow: 0 0 14px #3df2ff
+    }
+
+    .sub {
+      color: #6f93b3;
+      font-size: 13px;
+      letter-spacing: 2px
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 16px;
+      padding: 16px
+    }
+
+    .panel {
+      background: #0a1220;
+      border: 1px solid #1d3a55;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      letter-spacing: 3px;
+      color: #3df2ff
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px
+    }
+
+    .stat {
+      text-align: center
+    }
+
+    .stat b {
+      display: block;
+      font-size: 30px;
+      color: #3df2ff
+    }
+
+    .stat span {
+      font-size: 12px;
+      color: #8fb3d0
+    }
+
+    .services {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px
+    }
+
+    .svc {
+      border: 2px solid #2ee59d;
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: 0 0 12px #2ee59d44;
+      transition: .5s
+    }
+
+    .svc.bad {
+      border-color: #ff4d6d;
+      box-shadow: 0 0 24px #ff4d6d;
+      animation: pulse 1s infinite
+    }
+
+    @keyframes pulse {
+      50% {
+        box-shadow: 0 0 4px #ff4d6d
+      }
+    }
+
+    .svc h3 {
+      margin: 0 0 8px;
+      text-transform: uppercase;
+      letter-spacing: 2px
+    }
+
+    .svc div {
+      font-size: 13px;
+      line-height: 1.6
+    }
+
+    button {
+      background: #12324a;
+      color: #cfe8ff;
+      border: 1px solid #3df2ff55;
+      border-radius: 6px;
+      padding: 6px 10px;
+      cursor: pointer;
+      margin: 4px 4px 0 0
+    }
+
+    button:hover {
+      background: #1b4a6b
+    }
+
+    .ok {
+      background: #1b6e4b
+    }
+
+    .no {
+      background: #6e1b2b
+    }
+
+    .inc {
+      border-left: 4px solid #ff4d6d;
+      background: #0d1828;
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 12px
+    }
+
+    .inc.resolved {
+      border-color: #2ee59d
+    }
+
+    .inc.awaiting_approval {
+      border-color: #ffc94d
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: #1d3a55;
+      margin-left: 6px
+    }
+
+    .jarvis {
+      color: #3df2ff;
+      font-style: italic;
+      margin: 8px 0
+    }
+
+    .tl {
+      font-size: 12px;
+      color: #8fb3d0;
+      max-height: 140px;
+      overflow: auto;
+      border-top: 1px solid #1d3a55;
+      margin-top: 8px;
+      padding-top: 6px
+    }
+
+    small {
+      color: #8fb3d0
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div>
+      <h1>&#9673; SENTINEL</h1>
+      <div class="sub">AUTONOMOUS SELF-HEALING OPERATIONS AI</div>
+    </div>
+    <button onclick="voiceOn()">&#128266; Activate JARVIS voice</button>
+  </header>
+  <div class="grid">
+    <div>
+      <div class="panel stats" id="stats"></div>
+      <div class="panel">
+        <h2>SERVICE HEALTH</h2>
+        <div class="services" id="services"></div>
+      </div>
+      <div class="panel">
+        <h2>MEMORY (MB), LIVE</h2><canvas id="chart" height="110"></canvas>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>INCIDENTS &amp; AI INVESTIGATION</h2>
+      <div id="incidents"><small>All systems nominal.</small></div>
+    </div>
+  </div>
+  <script>
+    let voice = false, spoken = new Set(), chart;
+    const MANUAL_FIX_SECONDS = 30 * 60;   // typical manual response time: 30 minutes
+
+    function voiceOn() { voice = true; say("Sentinel online. All systems are being monitored, sir."); }
+    function say(t) { if (!voice || !t) return; const u = new SpeechSynthesisUtterance(t); u.rate = 1; u.pitch = 0.9; speechSynthesis.speak(u); }
+    async function get(u) { return (await fetch(u)).json(); }
+    function secs(a, b) { const f = s => { const [h, m, x] = s.split(':').map(Number); return h * 3600 + m * 60 + x }; return Math.max(0, f(b) - f(a)); }
+    async function chaos(s, k) { await fetch(`/chaos/${s}/${k}`, { method: 'POST' }); }
+    async function act(id, what) { await fetch(`/incidents/${id}/${what}`, { method: 'POST' }); refresh(); }
+
+    async function refresh() {
+      const [st, incs, se] = await Promise.all([get('/status'), get('/incidents'), get('/series')]);
+
+      document.getElementById('services').innerHTML = Object.entries(st).map(([n, s]) => `
+    <div class="svc ${s.healthy ? '' : 'bad'}">
+      <h3>${s.healthy ? '🟢' : '🔴'} ${n}</h3>
+      <div>CPU: ${s.cpu}%<br>Memory: ${s.mem} MB<br>Latency: ${s.lat} ms<br>Status: ${s.up ? 'UP' : 'DOWN'}</div>
+      <button onclick="chaos('${n}','memory')">💧 Leak</button>
+      <button onclick="chaos('${n}','cpu')">🔥 CPU</button>
+      <button onclick="chaos('${n}','crash')">☠ Crash</button>
+    </div>`).join('');
+
+      const resolved = incs.filter(i => i.status === 'resolved' && i.resolved_at);
+      const avg = resolved.length ? Math.round(resolved.reduce((a, i) => a + secs(i.started_at, i.resolved_at), 0) / resolved.length) : 0;
+      const saved = Math.round(resolved.reduce((a, i) => a + (MANUAL_FIX_SECONDS - secs(i.started_at, i.resolved_at)), 0) / 60);
+      document.getElementById('stats').innerHTML = `
+    <div class="stat"><b>${incs.length}</b><span>INCIDENTS</span></div>
+    <div class="stat"><b>${resolved.length}</b><span>SELF-HEALED</span></div>
+    <div class="stat"><b>${avg}s</b><span>AVG RECOVERY</span></div>
+    <div class="stat"><b>${saved} min</b><span>DOWNTIME SAVED</span></div>`;
+
+      if (incs.length) document.getElementById('incidents').innerHTML = incs.map(i => {
+        const d = i.diagnosis || {};
+        return `<div class="inc ${i.status}">
+      <b>#${i.id} ${i.service.toUpperCase()}</b><span class="badge">${i.status}</span>
+      ${d.severity ? `<span class="badge">${d.severity}</span>` : ''}
+      <div><small>${(i.reasons || []).join(' | ')}</small></div>
+      ${d.root_cause ? `
+        <div class="jarvis">🤖 "${d.jarvis_line || ''}"</div>
+        <div><b>Root cause:</b> ${d.root_cause}</div>
+        <div><b>Evidence:</b><ul>${(d.evidence || []).map(e => `<li><small>${e}</small></li>`).join('')}</ul></div>
+        <div><b>Fix:</b> ${d.recommended_action} (confidence ${d.confidence}%, by ${d.source})</div>`
+            : '<div class="jarvis">🧠 AI investigating...</div>'}
+      ${i.status === 'awaiting_approval' ? `<button class="ok" onclick="act(${i.id},'approve')">✅ Approve ${d.recommended_action}</button>
+        <button class="no" onclick="act(${i.id},'reject')">✖ Reject</button>` : ''}
+      <div class="tl">${(i.timeline || []).map(t => `<div>${t.time}  ${t.event}</div>`).join('')}</div>
+    </div>`;
+      }).join('');
+
+      incs.forEach(i => {
+        if (i.diagnosis && !spoken.has(i.id)) { spoken.add(i.id); say(i.diagnosis.jarvis_line); }
+        if (i.status === 'resolved' && !spoken.has('r' + i.id)) { spoken.add('r' + i.id); say(`${i.service} service recovered. All systems nominal.`); }
+      });
+
+      const names = Object.keys(se), colors = ['#3df2ff', '#ffc94d', '#b98cff'];
+      const labels = (se[names[0]] || []).map(p => p.t);
+      const datasets = names.map((n, k) => ({ label: n, data: se[n].map(p => p.mem), borderColor: colors[k], tension: .3, pointRadius: 0 }));
+      if (!chart) chart = new Chart(document.getElementById('chart'), {
+        type: 'line', data: { labels, datasets },
+        options: { animation: false, plugins: { legend: { labels: { color: '#cfe8ff' } } }, scales: { x: { ticks: { color: '#6f93b3' } }, y: { ticks: { color: '#6f93b3' } } } }
+      });
+      else { chart.data.labels = labels; chart.data.datasets.forEach((ds, k) => ds.data = datasets[k].data); chart.update(); }
+    }
+    refresh(); setInterval(refresh, 2000);
+  </script>
+</body>
+
+</html>

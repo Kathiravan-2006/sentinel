@@ -1,4 +1,6 @@
 import time, threading, statistics, requests
+import os
+from fastapi.responses import FileResponse
 from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +17,7 @@ history = {s: [] for s in SERVICES}
 latest, incidents, open_incident = {}, [], {}
 MIN_JUMP = {"mem": 80, "lat": 200, "cpu": 50}
 strikes = {s: 0 for s in SERVICES}
+series = {s: [] for s in SERVICES}   # every reading, for charts
 
 def now():
     return datetime.now().strftime("%H:%M:%S")
@@ -98,6 +101,7 @@ def loop():
             cur["healthy"] = not reasons
             cur["time"] = now()
             latest[name] = cur
+            series[name] = (series[name] + [{"t": cur["time"], "mem": cur["mem"], "lat": cur["lat"], "cpu": cur["cpu"]}])[-60:]
             if not reasons:
                 history[name].append(cur)
                 if name in open_incident:
@@ -156,3 +160,19 @@ def reject(inc_id: int):
     inc["status"] = "rejected"
     log(inc, "👤 Human REJECTED the fix")
     return {"message": "Rejected"}
+
+@app.get("/series")
+def get_series():
+    return series
+
+@app.post("/chaos/{service}/{kind}")
+def chaos(service: str, kind: str):
+    try:
+        requests.post(f"{SERVICES[service]}/chaos/{kind}", timeout=2)
+    except Exception:
+        pass   # a crash closes the connection, which is expected
+    return {"message": f"Chaos '{kind}' injected into {service}"}
+
+@app.get("/")
+def dashboard():
+    return FileResponse(os.path.join(os.path.dirname(__file__), "..", "dashboard", "index.html"))    
