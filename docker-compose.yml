@@ -1,0 +1,13 @@
+services:
+  frontend:
+    build: ./demo-app/service
+    environment: [SERVICE_NAME=frontend]
+    ports: ["8001:8000"]
+  orders:
+    build: ./demo-app/service
+    environment: [SERVICE_NAME=orders]
+    ports: ["8002:8000"]
+  payments:
+    build: ./demo-app/service
+    environment: [SERVICE_NAME=payments]
+    ports: ["8003:8000"]
