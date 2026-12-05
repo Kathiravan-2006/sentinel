@@ -15,7 +15,7 @@ import requests
 import config, db, healer, knowledge, prioritizer, ai
 from detector import Detector
 from predictor import predict
-from correlator import correlate
+from correlator import correlate, hold_dependency_alerts, DEPLOY_SUSPECT_S
 
 try:   # Windows consoles: never crash on emoji in log lines
     sys.stdout.reconfigure(errors="replace")
@@ -33,6 +33,7 @@ predictions = {s: {} for s in config.SERVICES}
 health_streak = {s: 0 for s in config.SERVICES}   # consecutive healthy readings
 incidents = []                                    # all incidents (newest last)
 _prev = {}                                        # previous counters for rates
+_dep_hold = {}                                    # service -> when its dependency-only alert was first held
 traffic = {"surge_until": 0.0, "sent": 0, "failed": 0}
 stats = {"ticks": 0, "alerts_correlated": 0, "ai_calls_saved_kb": 0}
 detector = Detector(config.SERVICES)
@@ -179,6 +180,10 @@ class Watcher:
             with LOCK:
                 latest[name] = cur
 
+        confirmed, notes = hold_dependency_alerts(confirmed, raw_map, self.recent_deploys(now), _dep_hold, now)
+        for n in notes:
+            board.say("watcher", n)
+            print(f"[{ts_str(now)}]    watcher      {n}")
         for group in correlate(confirmed, raw_map):
             self.handle(group, readings)
         self.auto_resolve()
@@ -186,6 +191,16 @@ class Watcher:
         bad = [s for s in config.SERVICES if not latest[s]["healthy"]]
         board.set("watcher", "alert" if bad else "idle",
                   f"Anomaly on {', '.join(bad)}" if bad else "All services nominal")
+
+    @staticmethod
+    def recent_deploys(now):
+        """Versioned services deployed in the last few minutes and not rolled back since."""
+        out = {}
+        for svc in config.VERSIONED:
+            last = db.last_deployment(svc)
+            if last and last.get("note") == "deploy" and now - last["ts"] < DEPLOY_SUSPECT_S:
+                out[svc] = last
+        return out
 
     def handle(self, group, readings):
         root, victims = group["root"], group["victims"]
@@ -222,11 +237,30 @@ class Watcher:
             return
         if rerooted:
             old = rerooted["service"]
+            sig = group["signals"][root]
+            recent = db.last_deployment(root)
+            recent = recent if recent and recent.get("note") == "deploy" else None
+            ftype = knowledge.classify(sig, readings[root], recent, surge=time.time() < traffic["surge_until"])
             with LOCK:
                 rerooted["victims"] = sorted(set(rerooted.get("victims", []) + [old] + victims) - {root})
                 rerooted["service"] = root
-            log(rerooted, "watcher", f"🔗 Re-correlated: real root is {root}; {old} is only a victim")
+                rerooted["failure_type"] = ftype
+                rerooted["reasons"] = [x["text"] for x in sig]
+                rerooted["metrics"] = readings[root]
+                rerooted["version"] = readings[root].get("version")
+                for s, v in group["signals"].items():
+                    rerooted.setdefault("signals", {})[s] = [x["text"] for x in v]
+                status = rerooted["status"]
+                if status in ("awaiting_approval", "watching"):
+                    rerooted["status"] = "investigating"
+            log(rerooted, "watcher", f"🔗 Re-correlated: real root is {root}; {old} is only a victim. "
+                                     f"Reclassified as {ftype.replace('_', ' ')}")
             save(rerooted)
+            if status in ("awaiting_approval", "watching"):
+                # the plan was made for the wrong service: investigate the real root now
+                threading.Thread(target=Investigator().run, args=(rerooted,), daemon=True).start()
+            # healing / verifying: the Healer notices the new root and hands it back to the Investigator
+            # investigating: the Investigator notices when it finishes and starts over
             return
         self.open_incident(group, readings)
 
@@ -311,8 +345,9 @@ class Investigator:
         finally:
             board.set("investigator", "idle", "Standing by")
 
-    def _run(self, inc):
+    def _run(self, inc, attempt=0):
         board.set("investigator", "working", f"Investigating #{inc['id']} on {inc['service']}")
+        started_on = inc["service"]
         ctx = self.context(inc)
         kb = ctx["kb"]
         with LOCK:
@@ -343,6 +378,10 @@ class Investigator:
             board.set("investigator", "working", f"Asking Gemini about #{inc['id']} ({inc['service']})")
             log(inc, "investigator", "🧠 Reading logs + metrics, asking the AI (Gemini / Sentinel-RCA) for root cause...")
             d = ai.diagnose(ctx)
+        if inc["service"] != started_on and attempt < 2:
+            log(inc, "investigator", f"🔁 Root moved from {started_on} to {inc['service']} while I was "
+                                     f"investigating. Starting over on {inc['service']}.")
+            return self._run(inc, attempt + 1)
         with LOCK:
             inc["diagnosis"] = d
             if d.get("severity") in prioritizer.SEVERITY:
@@ -406,6 +445,8 @@ class Healer:
             inc["status"] = "healing"
         save(inc)
         for action in healer.plan_for(first, alternative):
+            if inc["service"] != target:
+                return self.handoff(inc, target)
             if action == "rollback" and not inc.get("rollback_to"):
                 continue
             if action == "scale" and target not in config.SCALABLE:
@@ -434,6 +475,8 @@ class Healer:
             verified, secs = Verifier().verify(inc, action)
             db.set_action_verified(act["id"], verified)
             act["verified"] = int(verified)
+            if not verified and inc["service"] != target:
+                return self.handoff(inc, target)
             total = time.time() - inc["started_at"]
             knowledge.record(target, inc["failure_type"], action, verified, total)
             if verified:
@@ -455,6 +498,16 @@ class Healer:
         save(inc)
 
 
+    def handoff(self, inc, old):
+        """The Watcher found the real root while we were fixing a victim: stop, re-plan for the root."""
+        with LOCK:
+            inc["status"] = "investigating"
+        log(inc, "healer", f"↪ Stopped fixing {old}: it is only a victim. Handing {inc['service']} "
+                           f"(the real root) back to the Investigator.")
+        save(inc)
+        threading.Thread(target=Investigator().run, args=(inc,), daemon=True).start()
+
+
 # ------------------------------------------------------------------ VERIFIER
 class Verifier:
     TIMEOUT = 50
@@ -468,8 +521,11 @@ class Verifier:
         log(inc, "verifier", f"🔍 Verifying {', '.join(who)} (need 2 healthy readings in a row each)...")
         start = time.time()
         reported = set()
+        root = inc["service"]
         while time.time() - start < self.TIMEOUT:
             time.sleep(1.5)
+            if inc["service"] != root:              # re-rooted mid-check: stop waiting, let the Healer re-plan
+                return False, time.time() - start
             for m in who:
                 if health_streak.get(m, 0) >= 2 and m not in reported:
                     reported.add(m)

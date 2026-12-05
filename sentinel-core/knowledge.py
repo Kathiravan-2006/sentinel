@@ -23,6 +23,8 @@ def classify(signals, cur, recent_deploy=None, surge=False):
     codes = {s["code"] for s in signals}
     if "down" in codes:
         return "crash"
+    if "deploy_suspect" in codes:          # callers failing right after this service was deployed
+        return "bad_deploy"
     if "errors" in codes:
         if recent_deploy and time.time() - recent_deploy["ts"] < DEPLOY_WINDOW_S:
             return "bad_deploy"

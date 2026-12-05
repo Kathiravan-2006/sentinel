@@ -193,3 +193,42 @@ def test_export_rows_have_prompt_and_completion():
         assert "Failure type guess from rules" in r["prompt"]
         assert c["recommended_action"] in ("restart", "scale", "rollback")
         assert c["root_cause_service"] in ("frontend", "orders", "payments")
+
+
+def test_dependency_alert_rerooted_to_fresh_deploy():
+    from correlator import hold_dependency_alerts
+    dep = [{"code": "dep_errors", "text": "Dependency failures 67%"}]
+    held = {}
+    out, notes = hold_dependency_alerts({"frontend": dep}, {"frontend": dep},
+                                        {"orders": {"version": "v2", "previous": "v1"}}, held, 100.0)
+    assert "frontend" not in out and out["orders"][0]["code"] == "deploy_suspect" and notes
+    g = correlate(out, {"frontend": dep})
+    assert [x["root"] for x in g] == ["orders"] and g[0]["victims"] == ["frontend"]
+    assert knowledge.classify(out["orders"], {}) == "bad_deploy"
+
+
+def test_dependency_alert_waits_for_real_root():
+    from correlator import hold_dependency_alerts, DEP_HOLD_S
+    dep = [{"code": "dep_errors", "text": "d"}]
+    held = {}
+    out, _ = hold_dependency_alerts({"frontend": dep}, {"frontend": dep}, {}, held, 100.0)
+    assert out == {}                                   # held, no incident on the victim
+    err = [{"code": "errors", "text": "e"}]
+    out, _ = hold_dependency_alerts({"frontend": dep, "orders": err}, {"frontend": dep, "orders": err}, {}, held, 106.0)
+    assert set(out) == {"frontend", "orders"} and "frontend" not in held
+    g = correlate(out, {"frontend": dep, "orders": err})
+    assert [x["root"] for x in g] == ["orders"] and g[0]["victims"] == ["frontend"]
+    # nothing downstream ever shows up: after the hold the caller gets its own incident
+    held = {}
+    hold_dependency_alerts({"frontend": dep}, {"frontend": dep}, {}, held, 100.0)
+    out, _ = hold_dependency_alerts({"frontend": dep}, {"frontend": dep}, {}, held, 100.0 + DEP_HOLD_S)
+    assert "frontend" in out
+
+
+def test_real_problems_are_not_held():
+    from correlator import hold_dependency_alerts
+    down, dep, mem = [{"code": "down", "text": "x"}], [{"code": "dep_errors", "text": "d"}], [{"code": "mem", "text": "m"}]
+    out, _ = hold_dependency_alerts({"payments": down, "orders": dep}, {"payments": down, "orders": dep}, {}, {}, 1.0)
+    assert set(out) == {"payments", "orders"}          # cascade: correlate() handles it as before
+    out, _ = hold_dependency_alerts({"frontend": mem}, {"frontend": mem}, {"orders": {"version": "v2"}}, {}, 1.0)
+    assert out == {"frontend": mem}
