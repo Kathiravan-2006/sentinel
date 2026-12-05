@@ -13,7 +13,8 @@ services:
     environment:
       - SERVICE_NAME=frontend
       - DOWNSTREAM=http://orders-pool:8000
-    ports: ["8001:8000"]
+      - PAYMENTS_URL=http://payments:8000   # only for the ShopEase status banner
+    ports: ["8001:8000"]                    # ShopEase store: http://localhost:8001/shop
 
   orders:
     <<: *service

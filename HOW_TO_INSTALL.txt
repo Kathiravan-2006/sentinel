@@ -1,0 +1,13 @@
+ShopEase update - copy these files into C:\sentinel (say "Replace" when Windows asks):
+
+  demo-app\service\main.py      (changed: adds the store and checkout)
+  demo-app\service\shop.html    (NEW: the store page)
+  demo-app\service\Dockerfile   (changed: copies shop.html into the image)
+  docker-compose.yml            (changed: one new line for the status banner)
+  docs\DEMO_SCRIPT.md           (changed: ShopEase demo section)
+
+Then in PowerShell:
+  cd C:\sentinel
+  docker compose up -d --build
+
+Open http://localhost:8001/shop

@@ -24,6 +24,36 @@ operations never stop." The header shows the mode. In rules mode, click **Approv
 
 **If something gets stuck:** `docker compose up -d` and `docker compose --profile scale up -d --scale orders-replica=0 orders-replica`.
 
+## ShopEase store demo (the customer's view, about 1 minute)
+
+ShopEase is a small online store served by the **frontend** service. When a customer clicks **Buy now**,
+the order really travels **frontend → orders → payments**, the same chain Sentinel watches.
+So when payments breaks, real customers see "Payment failed", and when Sentinel heals it, orders work again.
+
+**Setup:** open two browser windows side by side:
+left = ShopEase at **http://localhost:8001/shop**, right = Sentinel dashboard at **http://localhost:9000**.
+
+| Do | Say |
+|---|---|
+| Click **Buy now** in ShopEase. A green box appears: "Order placed successfully!" | "This is our store. A customer buys headphones; the order goes through orders and payments. All green." |
+| Tick **Keep ordering every 2 s**. Little green squares start to fill the bar. | "Now customers are ordering continuously." |
+| On the Sentinel dashboard, click **Crash payments**. | "Payments just crashed." |
+| ShopEase turns red: banner "Payments is down", checkout shows "❌ Payment failed", red squares appear. | "Customers can't pay. This is lost revenue every second." |
+| Sentinel detects, finds payments as the root cause and restarts it (about 10 s). | "Sentinel found the root cause and healed it by itself. No engineer woke up." |
+| ShopEase turns green again: banner "All systems operational", green squares return. | "Customers are buying again. The red strip in the order bar is the whole outage: seconds, not hours." |
+
+**Optional:** **Deploy buggy orders v2** shows "Order could not be placed (error in the new orders release)" for about
+half the orders until Sentinel rolls back. **Memory leak in orders** makes checkouts slow (yellow "payment was slow").
+
+## Judge question: "Does this work for any store, like Amazon or Zepto?"
+
+Yes, the idea is the same for any product. Sentinel does not care what the app sells; it watches **services**.
+Any app built from services (store, food delivery, banking) can be watched if each service has a `/health` and a
+`/metrics` endpoint and is listed in `sentinel-core/config.py` (`SERVICES` and `DEPENDS_ON`).
+ShopEase is just our sample company. Sentinel cannot watch the real Amazon or Zepto websites, because healing needs
+access to the company's own servers; a company like that would run Sentinel inside its own cloud
+(for example on Kubernetes instead of Docker Compose).
+
 ## Judge Q&A cheat sheet
 
 - **How is AI used?** Statistics for detection/prediction (fast, free); Gemini for root cause with evidence;

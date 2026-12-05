@@ -10,14 +10,16 @@ from urllib.parse import urlparse
 
 import psutil
 import requests
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
 
 NAME = os.getenv("SERVICE_NAME", "service")
 VERSION = os.getenv("APP_VERSION", "v1")
 DOWNSTREAM = os.getenv("DOWNSTREAM", "")      # e.g. http://orders-pool:8000
 WORK_MS = float(os.getenv("WORK_MS", "4"))      # CPU work per request (makes traffic matter)
 HOST = socket.gethostname()
+PAYMENTS_URL = os.getenv("PAYMENTS_URL", "")    # frontend only: used by the ShopEase status banner
+SHOP_HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shop.html")
 
 app = FastAPI(title=f"{NAME} service")
 logging.basicConfig(level=logging.INFO, format=f"%(asctime)s {NAME} %(levelname)s %(message)s")
@@ -62,7 +64,11 @@ def record(start, ok_own=True, dep_fail=False):
 
 
 @app.get("/")
-def home():
+def home(request: Request):
+    # A person opening http://localhost:8001 in a browser gets the ShopEase store.
+    # Sentinel's synthetic users (python requests) still get the JSON below, unchanged.
+    if NAME == "frontend" and "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse("/shop")
     start = time.time()
     time.sleep(state["slow"])
     busy_work(WORK_MS)
@@ -90,6 +96,90 @@ def home():
 
     record(start)
     return {"service": NAME, "version": VERSION, "host": HOST, "ok": True}
+
+
+# ------------------------------------------------------------------ ShopEase storefront (frontend only)
+PRODUCTS = [
+    {"id": 1, "name": "Wireless Headphones", "price": 2499, "emoji": "🎧", "tag": "Bestseller"},
+    {"id": 2, "name": "Smart Watch", "price": 3999, "emoji": "⌚", "tag": "New"},
+    {"id": 3, "name": "Running Shoes", "price": 1899, "emoji": "👟", "tag": "20% off"},
+    {"id": 4, "name": "Coffee Maker", "price": 2999, "emoji": "☕", "tag": ""},
+    {"id": 5, "name": "Backpack", "price": 1299, "emoji": "🎒", "tag": ""},
+    {"id": 6, "name": "Fresh Fruit Box", "price": 349, "emoji": "🍎", "tag": "10-min delivery"},
+]
+
+
+@app.get("/shop")
+def shop():
+    with open(SHOP_HTML, encoding="utf-8") as f:
+        return HTMLResponse(f.read())
+
+
+@app.get("/api/products")
+def products():
+    return PRODUCTS
+
+
+@app.post("/api/checkout")
+def checkout(body: dict):
+    """A real customer order: goes frontend -> orders -> payments, the same chain
+    Sentinel watches. It is counted in this service's metrics, so Sentinel sees
+    failed checkouts as real errors."""
+    start = time.time()
+    items = body.get("items") or []
+    total = sum(p["price"] * int(i.get("qty", 1)) for i in items for p in PRODUCTS if p["id"] == i.get("id"))
+    if not items or total <= 0:
+        return JSONResponse({"ok": False, "reason": "Your cart is empty"}, status_code=400)
+    time.sleep(state["slow"])
+    if not DOWNSTREAM:
+        return JSONResponse({"ok": False, "reason": "Checkout is only available on the frontend service"},
+                            status_code=400)
+    try:
+        r = requests.get(pick_downstream() + "/", timeout=4)
+    except requests.Timeout:
+        log.error("Checkout failed: dependency 'orders' timed out")
+        record(start, dep_fail=True)
+        return JSONResponse({"ok": False, "reason": "Order service is too slow (timed out). Please try again.",
+                             "ms": round((time.time() - start) * 1000)}, status_code=504)
+    except Exception as e:
+        log.error(f"Checkout failed: dependency 'orders' unreachable: {str(e)[:120]}")
+        record(start, dep_fail=True)
+        return JSONResponse({"ok": False, "reason": "Order service is down. Please try again.",
+                             "ms": round((time.time() - start) * 1000)}, status_code=502)
+    ms = round((time.time() - start) * 1000)
+    if r.status_code >= 500:
+        try:
+            err = r.json().get("error", "")
+        except Exception:
+            err = ""
+        if r.status_code == 502 or "dependency" in err:   # orders could not reach payments
+            reason = "Payment failed. The payment service is not responding."
+        elif "v2 bug" in err:
+            reason = "Order could not be placed (error in the new orders release)."
+        else:
+            reason = "Order could not be placed. Please try again."
+        log.error(f"Checkout failed: dependency 'orders' returned HTTP {r.status_code} ({err})")
+        record(start, dep_fail=True)
+        return JSONResponse({"ok": False, "reason": reason, "ms": ms}, status_code=502)
+    record(start)
+    order_id = f"SE-{int(time.time()) % 1000000:06d}{random.randint(10, 99)}"
+    log.info(f"Checkout OK: order {order_id}, total Rs {total}, {ms} ms")
+    return {"ok": True, "order_id": order_id, "total": total, "ms": ms, "slow": ms > 800}
+
+
+@app.get("/api/status")
+def shop_status():
+    """Small health view for the ShopEase banner: is each service in the chain up?"""
+    targets = {"orders": DOWNSTREAM, "payments": PAYMENTS_URL}
+    out = {"frontend": True}
+    for name, url in targets.items():
+        if not url:
+            continue
+        try:
+            out[name] = requests.get(url + "/health", timeout=1.5).status_code == 200
+        except Exception:
+            out[name] = False
+    return out
 
 
 @app.get("/health")

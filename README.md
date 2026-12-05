@@ -9,12 +9,30 @@ action and lesson is stored in **SQLite**, so Sentinel gets faster and cheaper e
 
 Built for TRIVORA 2026 "Project Sentinel".
 
+## Who can use Sentinel?
+
+Sentinel isn't tied to one product. It protects **any application built from connected services**, which is how most modern platforms work:
+
+| Industry | Example apps (type of app) | What Sentinel protects |
+|---|---|---|
+| E-commerce | Amazon, Flipkart, Myntra | cart, orders, payments |
+| Quick commerce & food delivery | Zepto, Blinkit, Swiggy, Zomato | inventory, order routing, delivery tracking |
+| Fintech & banking | UPI apps, wallets, banks | payment gateways, transactions |
+| Travel & ticketing | IRCTC, MakeMyTrip, BookMyShow | booking flow during Tatkal or sale spikes |
+| Streaming & social | OTT, chat apps | high-load media and messaging services |
+| SaaS / enterprise | any company's microservices | internal APIs and tools |
+
+**How to connect a new app:** each service exposes `/health` and `/metrics`, you list it with its dependencies in `sentinel-core/config.py`, and Sentinel starts monitoring, predicting, finding root causes and self-healing. A company runs Sentinel inside its own cloud, because healing needs access to its own servers. Our demo store **ShopEase** shows this on a real checkout flow (frontend → orders → payments).
+
+> Example apps show the *type* of system Sentinel fits; they are not users of Sentinel.
+
 ```mermaid
 flowchart LR
-  U[Synthetic users] --> F[frontend] --> O[orders x1..3] --> P[payments]
+  U[ShopEase customers + synthetic users] --> F[frontend] --> O[orders x1..3] --> P[payments]
   W[Watcher] -- metrics every 3s --> F & O & P
   W --> I[Investigator] --> KB[(SQLite knowledge base)]
   I --> G[Gemini]
+  I --> R[Sentinel-RCA on Adaption]
   I --> H[Healer] -- docker compose --> O
   H --> V[Verifier] --> KB
   D[React dashboard] <--> API[FastAPI :9000]
@@ -39,8 +57,22 @@ flowchart LR
 | Reports (3.6) | Per-incident Markdown report and "Save as PDF", plus a full operations report |
 | **Cost optimisation** | AI calls, tokens and estimated spend; calls saved by knowledge base and correlation; idle-resource and scale-in tips |
 | AI safety (5.1) | Allow-listed actions only, rollback/scale guardrails, AI self-check (evidence grounded? agrees with rules?), confidence threshold, human approval |
-| **Adaption Labs** | Verified incidents exported as a prompt/completion dataset, expanded with Adaptive Data, Sentinel-RCA model (AutoScientist / Adaption-hosted) as a second AI next to Gemini, and an evaluation table (see [docs/ADAPTION.md](docs/ADAPTION.md)) |
+| **Adaption Labs** | Verified incidents exported as a prompt/completion dataset and improved with Adaptive Data; Sentinel-RCA (Adaption-hosted model) runs as a backup AI next to Gemini; 3 models compared in an evaluation table (see [docs/ADAPTION.md](docs/ADAPTION.md)) |
+| **ShopEase demo store** | Real checkout page at http://localhost:8001/shop (frontend → orders → payments). Customers see "Payment failed" during an incident and green again after Sentinel heals it |
 | Extras | JARVIS voice, Ask Sentinel chat (Gemini on live data) with voice input |
+
+## AI evaluation (13 held-out incidents)
+
+| Model | Valid JSON | Correct action | Correct root service | Evidence grounded | Avg latency |
+|---|---|---|---|---|---|
+| Rules only (no AI) | 100% | 92% | 100% | n/a | 0 ms |
+| Gemini (gemini-3.5-flash-lite) | 100% | 85% | 100% | 100% | 2424 ms |
+| Sentinel-RCA on Adaption (deepseek-v4-flash) | 77% | 69% | 77% | 77% | 5416 ms |
+
+We tested three Adaption-hosted models on 5 incidents (DeepSeek, GLM 60%, Qwen 40% valid) and kept the best.
+**AI order:** Gemini first, Sentinel-RCA as backup, rules as the final safety net. Rules see the same failure-type
+guess that is in the prompt, so on these templated rows they are an upper bound; the AI adds grounded explanations
+and handles cases the rules get wrong. Run it yourself: `python adaption_eval.py` in `sentinel-core`.
 
 ## Project layout
 
@@ -48,6 +80,7 @@ flowchart LR
 sentinel/
 ├─ docker-compose.yml        demo services (frontend, orders, payments, orders-replica for scaling)
 ├─ demo-app/service/         one FastAPI service; behaviour set by env vars (calls downstream, v2 bug, chaos)
+│  └─ shop.html              ShopEase storefront (served by frontend at /shop)
 ├─ sentinel-core/            the Sentinel brain (Python, runs on your machine or the VM)
 │  ├─ monitor.py             API server + serves the React dashboard   ← you run this
 │  ├─ agents.py              Watcher, Investigator, Healer, Verifier + synthetic traffic
@@ -56,34 +89,34 @@ sentinel/
 │  ├─ correlator.py          dependency graph, root vs victims
 │  ├─ knowledge.py           failure classification + knowledge base
 │  ├─ prioritizer.py         incident priority score
-│  ├─ ai.py                  Gemini prompts, guardrails, self-check, Ask Sentinel
+│  ├─ ai.py                  Gemini + Sentinel-RCA prompts, guardrails, self-check, Ask Sentinel
 │  ├─ healer.py              allow-listed docker compose actions (restart/recreate/rollback/scale)
 │  ├─ reports.py             Markdown reports + cost advice
-│  ├─ adaption_export.py     incidents -> Adaption dataset (upload / augment / invent / download)
+│  ├─ adaption_export.py     incidents -> Adaption dataset (upload / adapt / download)
 │  ├─ adaption_eval.py       Gemini vs Sentinel-RCA vs rules on held-out incidents
 │  ├─ db.py                  SQLite storage (sentinel.db)
 │  ├─ config.py              all settings
 │  └─ tests/test_logic.py    unit tests
 ├─ dashboard/                React + Vite dashboard (dist/ is pre-built)
 ├─ deploy/                   cloud VM setup script + systemd service
-└─ docs/                     architecture, AI implementation, cloud guide, demo script
+└─ docs/                     architecture, AI implementation, cloud guide, demo script, Adaption
 ```
 
 ## Run it on Windows (step by step)
 
 You need: Docker Desktop (running), Python 3.12, and Node.js 18+ (only if you change the dashboard).
 
-**1. Stop the old version** (in your OLD project folder, PowerShell):
+**1. Get the code and set your keys:**
 
 ```powershell
-docker compose down
+git clone https://github.com/Kathiravan-2006/sentinel.git
+cd sentinel
+copy .env.example .env
 ```
 
-**2. Put the new files in place.** Unzip `sentinel-v2.zip`, copy everything into your project folder
-(keep your existing `.env` file; it holds `GEMINI_API_KEY`). If you have no `.env`, copy `.env.example` to `.env`
-and paste your key.
+Open `.env` and paste your `GEMINI_API_KEY` (and optionally `ADAPTION_API_KEY`).
 
-**3. Start the demo services** (project folder):
+**2. Start the demo services:**
 
 ```powershell
 docker compose up -d --build
@@ -92,31 +125,28 @@ docker compose ps
 
 You should see `sentinel-frontend-1`, `sentinel-orders-1`, `sentinel-payments-1` running on ports 8001-8003.
 
-**4. Start Sentinel** (new PowerShell window):
+**3. Start Sentinel** (new PowerShell window):
 
 ```powershell
 cd sentinel-core
 python -m venv ..\.venv
-..\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn monitor:app --port 9000 --no-access-log
+..\.venv\Scripts\python.exe -m pip install -r requirements.txt
+..\.venv\Scripts\python.exe -m uvicorn monitor:app --port 9000 --no-access-log
 ```
 
-If PowerShell blocks `Activate.ps1`, run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-
-**5. Open the dashboard:** http://localhost:9000
+**4. Open the dashboard:** http://localhost:9000 and the store: http://localhost:8001/shop
 
 The header shows `Gemini · <model>` when your key works, or `Rules mode` when it doesn't. Sentinel still works in rules mode, but
 risky fixes wait for your approval.
 
-**6. (Optional) run the unit tests:**
+**5. (Optional) run the unit tests:**
 
 ```powershell
 cd sentinel-core
-python -m pytest -q
+..\.venv\Scripts\python.exe -m pytest -q
 ```
 
-**7. (Optional) change the dashboard:**
+**6. (Optional) change the dashboard:**
 
 ```powershell
 cd dashboard
@@ -141,13 +171,14 @@ the normal baseline first.
 | 7 | Incident detail → **⬇ Report (Markdown)** / **🖨 Save as PDF**; header **⬇ Full report** | Downloadable reports |
 | 8 | **Ask Sentinel**: "What is broken right now?" | Gemini answers from live data; the answer is spoken |
 | 9 | Stop Sentinel (Ctrl+C) and start it again | All incidents, timelines and knowledge base are still there (SQLite) |
+| 10 | Open http://localhost:8001/shop, tick **Keep ordering every 2 s**, then **Crash payments** | Store turns red ("Payment failed"), Sentinel heals payments, store turns green again |
 
 To start the demo with an empty history, stop Sentinel and delete `sentinel-core\sentinel.db`.
 
 ## API (for the curious)
 
 `GET /api/status`, `/api/incidents`, `/api/incidents/{id}`, `/api/series`, `/api/agents`, `/api/knowledge`,
-`/api/cost`, `/api/deployments`, `/api/incidents/{id}/report.md`, `/api/report.md`;
+`/api/cost`, `/api/deployments`, `/api/incidents/{id}/report.md`, `/api/report.md`, `/api/adaption/dataset.jsonl`;
 `POST /api/incidents/{id}/approve|reject`, `/api/chaos/{service}/{memory|cpu|crash|traffic}`,
 `/api/deploy/orders/{v1|v2}`, `/api/scale/orders/{extra}`, `/api/ask`. Interactive docs at http://localhost:9000/docs.
 
