@@ -6,6 +6,7 @@ export default function AgentsPanel({ data }) {
   return (
     <div className="panel">
       <h2>AGENT SQUAD <small>4 specialised agents · live</small></h2>
+      <p className="hint">Four AI agents work as a team. The busy one glows. The feed below lists every step they take, newest first.</p>
       <div className="agents">
         {['watcher', 'investigator', 'healer', 'verifier'].map((k) => {
           const a = agents[k] || {}

@@ -1,13 +1,28 @@
-ShopEase update - copy these files into C:\sentinel (say "Replace" when Windows asks):
+Judge Mode big-text update (visual only: no feature, API, data or logic changes)
+Install this AFTER sentinel-judge-mode.zip and sentinel-dashboard-readability.zip.
 
-  demo-app\service\main.py      (changed: adds the store and checkout)
-  demo-app\service\shop.html    (NEW: the store page)
-  demo-app\service\Dockerfile   (changed: copies shop.html into the image)
-  docker-compose.yml            (changed: one new line for the status banner)
-  docs\DEMO_SCRIPT.md           (changed: ShopEase demo section)
+1. Stop Sentinel (Ctrl+C in its PowerShell window).
+2. In PowerShell, remove the old built dashboard so only the new one is served:
+     Remove-Item -Recurse -Force C:\sentinel\dashboard\dist
+3. Copy the "dashboard" folder from this zip into C:\sentinel and click "Replace" for all files.
+4. Start Sentinel again:
+     cd C:\sentinel\sentinel-core
+     ..\.venv\Scripts\Activate.ps1
+     uvicorn monitor:app --port 9000 --no-access-log
+5. Open http://localhost:9000/judge and press Ctrl+F5 once.
+   Set browser zoom back to 100% (Ctrl+0).
 
-Then in PowerShell:
-  cd C:\sentinel
-  docker compose up -d --build
+No docker rebuild and no npm needed: dashboard/dist is already built.
+Optional, only if you want to rebuild it yourself:
+     cd C:\sentinel\dashboard
+     npm install
+     npm run build
 
-Open http://localhost:8001/shop
+What changed
+- Judge Mode text is 15-19 px everywhere (was 10-13 px), with brighter colours.
+- Laptops (under 1800 px wide): 2 columns. The live story gets the full width,
+  scenarios on the right, the live store under the scenarios.
+  "bigger" shows the real store at full size across the top.
+- Big screens (1800 px+): the original 3 columns, also with bigger text.
+- Architecture diagram labels and agent boxes are larger.
+- Scoreboard tiles stay on one row.

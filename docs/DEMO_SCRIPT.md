@@ -24,26 +24,43 @@ operations never stop." The header shows the mode. In rules mode, click **Approv
 
 **If something gets stuck:** `docker compose up -d` and `docker compose --profile scale up -d --scale orders-replica=0 orders-replica`.
 
+## Judge Mode: let the judges explore it themselves
+
+Open **http://localhost:9000/judge** (or click **🎓 Judge Mode** in the dashboard header). One screen shows:
+
+- **Live store** (left): the real ShopEase store, served through Sentinel on port 9000, so it also works on the cloud VM.
+  Turn on **Demo mode** inside the store (bottom-left) so a customer orders every 2 s.
+- **What is happening now**: one plain-English sentence that changes with every step.
+- **Live architecture**: store → frontend → orders → payments (green healthy, amber victim, red root cause),
+  and the Watcher → Investigator → Healer → Verifier loop. The agent that is working right now glows.
+- **Incident pipeline**: Detected → Correlated → Root cause → (Human approval) → Healed → Verified, each with
+  seconds since the start, the AI's root cause, evidence and self-check, plus Approve/Reject buttons.
+- **Guided scenarios** (right): 5 one-click scenarios with "watch for" lists and a live status ("✅ Healed in 6s").
+- **Scoreboard** (bottom): incidents healed, average recovery time, predicted early, alerts merged,
+  AI calls made and saved, self-check pass rate, fix success rate, AI cost.
+
+**Suggested 2-minute judge walk-through:** 1) click Buy now in the store (green, confetti). 2) Run scenario 1
+(payments crash): the checkout tracker turns red at "Payment", the pipeline fills in, the store turns green again.
+3) Run scenario 3 (bad deploy) and let the judge press **✔ Approve** for the rollback. 4) Point at the scoreboard.
+Reset buttons (orders → v1, orders → 1 container) are under the scenarios.
+
 ## ShopEase store demo (the customer's view, about 1 minute)
 
-ShopEase is a small online store served by the **frontend** service. When a customer clicks **Buy now**,
-the order really travels **frontend → orders → payments**, the same chain Sentinel watches.
-So when payments breaks, real customers see "Payment failed", and when Sentinel heals it, orders work again.
-
-**Setup:** open two browser windows side by side:
-left = ShopEase at **http://localhost:8001/shop**, right = Sentinel dashboard at **http://localhost:9000**.
+ShopEase is a small online store served by the **frontend** service (also at http://localhost:9000/store).
+When a customer pays, the order really travels **frontend → orders → payments**, the same chain Sentinel watches.
+The checkout shows a live tracker (Cart → Store → Order → Payment → Confirmed) and turns red at the exact step that failed.
 
 | Do | Say |
 |---|---|
-| Click **Buy now** in ShopEase. A green box appears: "Order placed successfully!" | "This is our store. A customer buys headphones; the order goes through orders and payments. All green." |
-| Tick **Keep ordering every 2 s**. Little green squares start to fill the bar. | "Now customers are ordering continuously." |
-| On the Sentinel dashboard, click **Crash payments**. | "Payments just crashed." |
-| ShopEase turns red: banner "Payments is down", checkout shows "❌ Payment failed", red squares appear. | "Customers can't pay. This is lost revenue every second." |
-| Sentinel detects, finds payments as the root cause and restarts it (about 10 s). | "Sentinel found the root cause and healed it by itself. No engineer woke up." |
-| ShopEase turns green again: banner "All systems operational", green squares return. | "Customers are buying again. The red strip in the order bar is the whole outage: seconds, not hours." |
+| Add items, open the cart, **Proceed to checkout**, **Pay**. Green "Order placed successfully!" with confetti. | "This is our store. The order goes through orders and payments. All green." |
+| Turn on **Demo mode** in the Live order monitor (bottom-left). Green bars start to fill. | "Now customers are ordering continuously." |
+| Click **Crash payments** (Judge Mode scenario 1 or the dashboard). | "Payments just crashed." |
+| Red outage strip in the store, checkout tracker red at **Payment**, red bars in the monitor. | "Customers can't pay. This is lost revenue every second." |
+| Sentinel restarts payments (about 10 s). | "Sentinel found the root cause and healed it by itself. No engineer woke up." |
+| Store turns green, green bars return. | "Customers are buying again. The red strip in the monitor is the whole outage: seconds, not hours." |
 
-**Optional:** **Deploy buggy orders v2** shows "Order could not be placed (error in the new orders release)" for about
-half the orders until Sentinel rolls back. **Memory leak in orders** makes checkouts slow (yellow "payment was slow").
+**Optional:** **Deploy buggy orders v2** makes about half the orders fail ("error in the new orders release") until the
+rollback. **Memory leak in orders** makes checkouts slow (amber "payment was slow").
 
 ## Judge question: "Does this work for any store, like Amazon or Zepto?"
 

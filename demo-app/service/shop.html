@@ -3,181 +3,449 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShopEase</title>
+<title>ShopEase · Everything, delivered fast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2330; --muted:#6b7385; --brand:#5b4bff; --brand2:#8a3ffc;
-          --ok:#14a44d; --okbg:#e8f8ee; --bad:#dc3545; --badbg:#fdecee; --warn:#c98200; --warnbg:#fff6e0; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:linear-gradient(120deg,var(--brand),var(--brand2)); color:#fff; padding:18px 32px;
-           display:flex; align-items:center; justify-content:space-between; }
-  .logo { font-size:26px; font-weight:800; letter-spacing:.5px; }
-  .logo span { opacity:.75; font-weight:400; font-size:14px; margin-left:10px; }
-  .cartbtn { background:rgba(255,255,255,.18); border:0; color:#fff; padding:10px 16px; border-radius:22px; font-size:15px; }
-  #banner { padding:10px 32px; font-weight:600; font-size:14px; display:flex; gap:18px; align-items:center; transition:background .3s; }
-  #banner.ok { background:var(--okbg); color:var(--ok); }
-  #banner.bad { background:var(--badbg); color:var(--bad); }
-  .pill { display:inline-flex; align-items:center; gap:6px; font-weight:500; color:var(--ink); }
-  .dot { width:9px; height:9px; border-radius:50%; background:var(--ok); }
-  .dot.down { background:var(--bad); animation:blink 1s infinite; }
-  @keyframes blink { 50% { opacity:.3; } }
-  main { display:grid; grid-template-columns: 1fr 340px; gap:28px; padding:28px 32px; max-width:1280px; margin:auto; }
-  h2 { margin:0 0 16px; font-size:20px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:18px; }
-  .p { background:var(--card); border-radius:16px; padding:18px; box-shadow:0 2px 10px rgba(30,40,80,.06);
-       display:flex; flex-direction:column; gap:8px; position:relative; transition:transform .15s; }
-  .p:hover { transform:translateY(-3px); box-shadow:0 8px 22px rgba(30,40,80,.10); }
-  .img { font-size:64px; text-align:center; background:linear-gradient(135deg,#eef0ff,#f7ecff); border-radius:12px; padding:18px 0; }
-  .tag { position:absolute; top:12px; left:12px; background:var(--brand); color:#fff; font-size:11px; padding:3px 8px; border-radius:10px; }
-  .name { font-weight:600; }
-  .price { font-size:18px; font-weight:700; }
-  button.add { background:var(--brand); color:#fff; border:0; padding:10px; border-radius:10px; font-weight:600; cursor:pointer; }
-  button.add:hover { filter:brightness(1.1); }
-  aside { background:var(--card); border-radius:16px; padding:20px; box-shadow:0 2px 10px rgba(30,40,80,.06); align-self:start; position:sticky; top:20px; }
-  .line { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #eef0f4; font-size:14px; }
-  .qty button { width:24px; height:24px; border:1px solid #d9dce5; background:#fff; border-radius:6px; cursor:pointer; }
-  .total { display:flex; justify-content:space-between; font-weight:700; font-size:18px; margin:14px 0; }
-  #buy { width:100%; padding:14px; font-size:16px; font-weight:700; border:0; border-radius:12px; color:#fff;
-         background:linear-gradient(120deg,var(--brand),var(--brand2)); cursor:pointer; }
-  #buy:disabled { opacity:.6; cursor:wait; }
-  .empty { color:var(--muted); font-size:14px; padding:10px 0; }
-  #result { margin-top:14px; padding:14px; border-radius:12px; font-weight:600; display:none; font-size:15px; }
-  #result.ok { display:block; background:var(--okbg); color:var(--ok); border:1px solid #b6e8c8; }
-  #result.bad { display:block; background:var(--badbg); color:var(--bad); border:1px solid #f5c2c7; }
-  #result.warn { display:block; background:var(--warnbg); color:var(--warn); border:1px solid #f3dc9c; }
-  #result small { display:block; font-weight:400; margin-top:4px; color:var(--muted); }
-  .auto { margin-top:16px; font-size:13px; color:var(--muted); display:flex; align-items:center; gap:8px; }
-  #log { margin-top:10px; display:flex; flex-wrap:wrap; gap:4px; }
-  #log i { width:14px; height:14px; border-radius:3px; display:inline-block; }
-  #stats { font-size:12px; color:var(--muted); margin-top:6px; }
-  @media (max-width: 860px) { main { grid-template-columns:1fr; } aside { position:static; } }
+:root{
+  --ink:#0f1222; --ink2:#3a3f5c; --muted:#7a809c; --line:#eceef5; --bg:#f7f8fc; --card:#fff;
+  --brand:#5b3df5; --brand2:#9b2cf0; --accent:#ff5a5f; --gold:#ffb400;
+  --ok:#12a150; --okbg:#e7f8ef; --bad:#e5383b; --badbg:#fdeced; --warn:#d98a00; --warnbg:#fff5df;
+  --r:18px; --shadow:0 1px 2px rgba(15,18,34,.04),0 8px 24px rgba(15,18,34,.06);
+}
+*{box-sizing:border-box} html{scroll-behavior:smooth}
+body{margin:0;font-family:"Plus Jakarta Sans","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.wrap{max-width:1320px;margin:0 auto;padding:0 28px}
+
+/* announcement + header */
+.announce{background:#0f1222;color:#d9dcf0;font-size:12.5px;text-align:center;padding:8px 12px;letter-spacing:.2px}
+.announce b{color:#fff}
+header{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.86);backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid var(--line)}
+.hbar{display:flex;align-items:center;gap:22px;height:72px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:23px;letter-spacing:-.5px;white-space:nowrap}
+.logo .mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--brand),var(--brand2));display:grid;place-items:center;color:#fff;font-size:19px;box-shadow:0 6px 16px rgba(91,61,245,.35)}
+.logo em{font-style:normal;background:linear-gradient(90deg,var(--brand),var(--brand2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.loc{font-size:12px;color:var(--muted);line-height:1.2;white-space:nowrap}.loc b{display:block;color:var(--ink);font-size:13.5px}
+.search{flex:1;display:flex;align-items:center;gap:10px;background:#f1f2f8;border:1px solid transparent;border-radius:14px;padding:0 16px;height:46px;transition:.2s}
+.search:focus-within{background:#fff;border-color:#cfc6ff;box-shadow:0 0 0 4px rgba(91,61,245,.12)}
+.search input{flex:1;border:0;background:transparent;font:inherit;font-size:14.5px;outline:none;color:var(--ink);min-width:0}
+.hact{display:flex;align-items:center;gap:8px}
+.status{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;padding:8px 12px;border-radius:999px;background:var(--okbg);color:var(--ok);white-space:nowrap;transition:.3s}
+.status.bad{background:var(--badbg);color:var(--bad)}
+.status i{width:8px;height:8px;border-radius:50%;background:currentColor;animation:ping 1.8s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(18,161,80,.45)}100%{box-shadow:0 0 0 9px rgba(18,161,80,0)}}
+.iconbtn{position:relative;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:20px;transition:.2s}
+.iconbtn:hover{background:#f1f2f8}
+.cartbtn{display:flex;align-items:center;gap:10px;height:46px;padding:0 18px;border-radius:14px;background:var(--ink);color:#fff;font-weight:700;font-size:14px;transition:.2s;white-space:nowrap}
+.cartbtn:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(15,18,34,.25)}
+.badge{min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;display:grid;place-items:center}
+.bump{animation:bump .45s}
+@keyframes bump{30%{transform:scale(1.25)}60%{transform:scale(.92)}}
+
+/* outage strip */
+.outage{display:none;background:linear-gradient(90deg,#e5383b,#ff6b4a);color:#fff;font-weight:600;font-size:13.5px}
+.outage.on{display:block;animation:slideDown .35s}
+.outage .wrap{display:flex;align-items:center;gap:14px;padding-top:10px;padding-bottom:10px}
+.outage .svc{display:flex;gap:12px;margin-left:auto;font-weight:500;font-size:12.5px}
+.outage .svc span{display:flex;align-items:center;gap:6px}
+.outage .svc i{width:8px;height:8px;border-radius:50%;background:#7dffb0}
+.outage .svc i.down{background:#fff;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+@keyframes slideDown{from{transform:translateY(-100%);opacity:0}}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.65fr 1fr;gap:20px;margin:26px 0 8px}
+.hmain{position:relative;overflow:hidden;border-radius:26px;padding:44px 46px;color:#fff;min-height:300px;
+  background:radial-gradient(circle at 85% 20%,rgba(255,255,255,.18),transparent 40%),linear-gradient(125deg,#3a1fd1 0%,#7a2cf0 55%,#e0379c 100%)}
+.hmain .kicker{display:inline-flex;gap:8px;align-items:center;font-size:12.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;background:rgba(255,255,255,.16);padding:7px 12px;border-radius:999px}
+.hmain h1{font-size:46px;line-height:1.05;margin:16px 0 10px;letter-spacing:-1.5px;max-width:520px}
+.hmain p{opacity:.88;max-width:440px;margin:0 0 24px;font-size:15.5px}
+.cta{display:inline-flex;align-items:center;gap:10px;background:#fff;color:#3a1fd1;font-weight:800;padding:14px 22px;border-radius:14px;transition:.2s}
+.cta:hover{transform:translateY(-2px);box-shadow:0 12px 24px rgba(0,0,0,.2)}
+.timer{display:inline-flex;gap:8px;margin-left:16px;vertical-align:middle}
+.timer div{background:rgba(255,255,255,.15);border-radius:10px;padding:6px 10px;text-align:center;min-width:52px}
+.timer b{display:block;font-size:20px}.timer small{font-size:10px;opacity:.8;letter-spacing:1px}
+.floaters{position:absolute;right:28px;top:0;bottom:0;width:42%;pointer-events:none}
+.floaters span{position:absolute;font-size:74px;filter:drop-shadow(0 18px 24px rgba(0,0,0,.3));animation:float 6s ease-in-out infinite}
+.floaters span:nth-child(1){top:12%;right:34%;animation-delay:-1s}
+.floaters span:nth-child(2){top:46%;right:4%;font-size:92px;animation-delay:-3s}
+.floaters span:nth-child(3){bottom:8%;right:46%;font-size:60px;animation-delay:-2s}
+.floaters span:nth-child(4){top:8%;right:2%;font-size:54px;animation-delay:-4s}
+@keyframes float{50%{transform:translateY(-14px) rotate(-6deg)}}
+.hside{display:grid;gap:20px}
+.promo{border-radius:22px;padding:24px 26px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;min-height:140px}
+.promo h3{margin:0 0 6px;font-size:21px;letter-spacing:-.4px}.promo p{margin:0;color:var(--ink2);font-size:13.5px}
+.promo .big{position:absolute;right:18px;bottom:6px;font-size:78px;transform:rotate(-8deg)}
+.promo.g{background:linear-gradient(135deg,#d9fbe8,#b8f0d3)}.promo.o{background:linear-gradient(135deg,#ffe9d6,#ffd2b3)}
+
+/* categories */
+.sect{display:flex;align-items:end;justify-content:space-between;margin:34px 0 16px;gap:16px;flex-wrap:wrap}
+.sect h2{margin:0;font-size:24px;letter-spacing:-.6px}.sect p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+.cats{display:flex;gap:10px;flex-wrap:wrap}
+.cat{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:#fff;border:1px solid var(--line);font-weight:600;font-size:13.5px;transition:.2s}
+.cat:hover{border-color:#cfc6ff}.cat.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* products */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:20px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;transition:transform .25s,box-shadow .25s}
+.card.anim{animation:rise .5s both}
+.card:hover{transform:translateY(-6px);box-shadow:0 18px 40px rgba(15,18,34,.12)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+.pic{position:relative;height:190px;display:grid;place-items:center;overflow:hidden}
+.pic .e{font-size:92px;filter:drop-shadow(0 16px 18px rgba(15,18,34,.22));transition:transform .35s}
+.card:hover .pic .e{transform:scale(1.12) rotate(-5deg)}
+.pic .tag{position:absolute;top:12px;left:12px;font-size:11px;font-weight:700;padding:5px 9px;border-radius:8px;background:#fff;color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.pic .tag.hot{background:var(--accent);color:#fff}
+.heart{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.9);display:grid;place-items:center;font-size:16px;transition:.2s}
+.heart:hover{transform:scale(1.1)}.heart.on{color:var(--accent)}
+.body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.pcat{font-size:11px;font-weight:700;color:var(--brand);letter-spacing:.8px;text-transform:uppercase}
+.pname{font-weight:700;font-size:15px;line-height:1.3;min-height:39px}
+.rating{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.rating b{display:inline-flex;align-items:center;gap:3px;background:var(--ok);color:#fff;border-radius:6px;padding:2px 6px;font-size:11.5px}
+.prow{display:flex;align-items:baseline;gap:8px;margin-top:4px}
+.price{font-size:20px;font-weight:800;letter-spacing:-.4px}.mrp{color:var(--muted);text-decoration:line-through;font-size:13px}.off{color:var(--ok);font-weight:700;font-size:13px}
+.add{margin-top:auto;height:42px;border-radius:12px;background:#f1eeff;color:var(--brand);font-weight:700;font-size:14px;transition:.2s}
+.add:hover{background:var(--brand);color:#fff}
+.stepper{margin-top:auto;height:42px;border-radius:12px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:space-between;font-weight:800;padding:0 6px;font-size:14px}
+.stepper button{width:32px;height:32px;border-radius:9px;color:#fff;font-size:18px}.stepper button:hover{background:rgba(255,255,255,.18)}
+.empty-grid{grid-column:1/-1;text-align:center;color:var(--muted);padding:40px}
+
+/* trust */
+.trust{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:40px 0}
+.trust div{background:#fff;border-radius:16px;padding:18px;display:flex;gap:12px;align-items:center;box-shadow:var(--shadow)}
+.trust span{font-size:26px}.trust b{display:block;font-size:14px}.trust small{color:var(--muted);font-size:12px}
+footer{background:#0f1222;color:#9aa0bd;padding:30px 0 110px;font-size:13px;margin-top:20px}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}footer b{color:#fff}
+
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(15,18,34,.45);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:.3s;z-index:60}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100%;background:#fff;z-index:70;transform:translateX(105%);transition:transform .35s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(15,18,34,.15)}
+.drawer.on{transform:none}
+.dhead{display:flex;align-items:center;justify-content:space-between;padding:22px 24px;border-bottom:1px solid var(--line)}
+.dhead h3{margin:0;font-size:20px}.x{width:38px;height:38px;border-radius:12px;font-size:18px}.x:hover{background:#f1f2f8}
+.ditems{flex:1;overflow:auto;padding:10px 24px}
+.ditem{display:flex;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.thumb{width:62px;height:62px;border-radius:14px;display:grid;place-items:center;font-size:34px;flex:none}
+.ditem .n{font-weight:700;font-size:14px}.ditem .p{color:var(--muted);font-size:13px;margin-top:2px}
+.mini{display:flex;align-items:center;gap:4px;margin-left:auto;background:#f1f2f8;border-radius:10px;padding:3px}
+.mini button{width:28px;height:28px;border-radius:8px;font-weight:700}.mini button:hover{background:#fff}.mini b{min-width:18px;text-align:center;font-size:13.5px}
+.dempty{text-align:center;padding:60px 20px;color:var(--muted)}.dempty div{font-size:64px;margin-bottom:10px}
+.dfoot{padding:20px 24px;border-top:1px solid var(--line);background:#fafbfe}
+.line{display:flex;justify-content:space-between;font-size:14px;color:var(--ink2);margin:6px 0}
+.line.save{color:var(--ok);font-weight:600}.line.total{font-size:18px;font-weight:800;color:var(--ink);margin-top:12px}
+.primary{width:100%;height:54px;border-radius:14px;background:linear-gradient(120deg,var(--brand),var(--brand2));color:#fff;font-weight:800;font-size:16px;margin-top:14px;transition:.2s;box-shadow:0 10px 22px rgba(91,61,245,.3)}
+.primary:hover{transform:translateY(-1px);box-shadow:0 14px 28px rgba(91,61,245,.4)}.primary:disabled{opacity:.55;transform:none;cursor:not-allowed}
+
+/* checkout modal */
+.modal{position:fixed;inset:0;display:grid;place-items:center;z-index:80;pointer-events:none;padding:20px}
+.mbox{width:560px;max-width:100%;background:#fff;border-radius:26px;box-shadow:0 30px 80px rgba(15,18,34,.3);transform:scale(.94) translateY(10px);opacity:0;transition:.3s;pointer-events:none;max-height:calc(100vh - 40px);overflow-y:auto}
+.modal.on .mbox{transform:none;opacity:1;pointer-events:auto}
+.mhead{padding:24px 28px 8px;display:flex;justify-content:space-between;align-items:center}.mhead h3{margin:0;font-size:21px}
+.mbody{padding:8px 28px 28px}
+.pay{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.pay button{border:1.5px solid var(--line);border-radius:14px;padding:12px 8px;font-weight:600;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:4px;transition:.2s}
+.pay button span{font-size:22px}.pay button.on{border-color:var(--brand);background:#f5f2ff;color:var(--brand)}
+.addr{background:#f7f8fc;border-radius:14px;padding:14px 16px;font-size:13.5px;color:var(--ink2)}.addr b{color:var(--ink)}
+/* tracker */
+.track{display:flex;align-items:flex-start;margin:22px 0 8px;position:relative}
+.step{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;position:relative;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
+.step::before{content:"";position:absolute;top:21px;left:-50%;right:50%;height:3px;background:var(--line);z-index:0;transition:background .3s}
+.step:first-child::before{display:none}
+.step .dot{width:44px;height:44px;border-radius:50%;background:#f1f2f8;display:grid;place-items:center;font-size:19px;position:relative;z-index:1;transition:.3s;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.step.run .dot{background:#f1eeff;box-shadow:0 0 0 3px rgba(91,61,245,.3);animation:pulse 1s infinite}
+.step.done{color:var(--ok)}.step.done .dot{background:var(--ok);color:#fff;box-shadow:none}.step.done::before,.step.run::before{background:var(--ok)}
+.step.fail{color:var(--bad)}.step.fail .dot{background:var(--bad);color:#fff;box-shadow:0 0 0 5px rgba(229,56,59,.18);animation:shake .4s}
+.step.fail::before{background:var(--bad)}
+.step small{display:block;font-weight:500;font-size:10.5px;color:var(--muted)}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(91,61,245,.08)}}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.result{border-radius:18px;padding:20px;margin-top:16px;text-align:center;animation:rise .35s}
+.result .big{font-size:46px}.result h4{margin:6px 0 4px;font-size:20px}.result p{margin:0;color:var(--ink2);font-size:13.5px;line-height:1.5}
+.result.ok{background:var(--okbg)}.result.ok h4{color:var(--ok)}
+.result.bad{background:var(--badbg)}.result.bad h4{color:var(--bad)}
+.result.warn{background:var(--warnbg)}.result.warn h4{color:var(--warn)}
+.result .ai{display:inline-flex;gap:8px;align-items:center;margin-top:12px;background:#fff;border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.result .ai i{width:8px;height:8px;border-radius:50%;background:var(--brand);animation:blink 1s infinite}
+.ghost{width:100%;height:48px;border-radius:14px;border:1.5px solid var(--line);font-weight:700;margin-top:14px}.ghost:hover{background:#f7f8fc}
+
+/* toasts */
+.toasts{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;font-size:13.5px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:toast 2.6s forwards;white-space:nowrap}
+@keyframes toast{0%{opacity:0;transform:translateY(12px)}10%,85%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-6px)}}
+
+/* live order monitor */
+.monitor{position:fixed;left:20px;bottom:20px;z-index:50;width:300px;background:rgba(15,18,34,.94);color:#e7e9f7;border-radius:18px;padding:14px 16px;box-shadow:0 18px 40px rgba(15,18,34,.35);font-size:12.5px;backdrop-filter:blur(8px)}
+.monitor.min .mbody2{display:none}
+.mtop{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:13px}
+.mtop button{color:#aab0d0;font-size:14px;width:24px}
+.mbody2{margin-top:10px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#c5c9e2}
+.sw{width:42px;height:24px;border-radius:999px;background:#3a3f5c;position:relative;transition:.2s;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:var(--ok)}.sw.on::after{left:21px}
+.bars{display:flex;gap:3px;margin:12px 0 8px;height:30px;align-items:flex-end;border-bottom:1px solid #2a2f48}
+.bars i{flex:1;max-width:7px;border-radius:3px 3px 0 0}
+.mstats{display:flex;justify-content:space-between;color:#aab0d0}.mstats b{color:#fff}
+
+@media (max-width:1050px){.hero{grid-template-columns:1fr}.hside{grid-template-columns:1fr 1fr}.loc{display:none}.trust{grid-template-columns:1fr 1fr}}
+@media (max-width:720px){.status span{display:none}.hmain{padding:32px 26px}.hmain h1{font-size:32px}.floaters{display:none}.hside{grid-template-columns:1fr}.monitor{display:none}.wrap{padding:0 16px}.hbar{gap:10px}.timer{margin:16px 0 0}}
 </style>
 </head>
 <body>
+<div class="announce">🚚 <b>Free delivery</b> on orders above ₹499 &nbsp;·&nbsp; ⚡ Groceries in <b>10 minutes</b> &nbsp;·&nbsp; 🔒 100% secure payments</div>
+
 <header>
-  <div class="logo">🛍️ ShopEase <span>Everything you need, delivered fast</span></div>
-  <button class="cartbtn" onclick="document.querySelector('aside').scrollIntoView({behavior:'smooth'})">🛒 Cart (<b id="count">0</b>)</button>
+  <div class="wrap hbar">
+    <div class="logo"><div class="mark">🛍️</div><span>Shop<em>Ease</em></span></div>
+    <div class="loc">Deliver to<b>📍 Chennai 600001</b></div>
+    <label class="search"><span>🔎</span><input id="q" placeholder="Search headphones, fruits, shoes…" oninput="renderGrid()"></label>
+    <div class="hact">
+      <div class="status" id="status" title="Live status of the store's services"><i></i><span id="statustext">All systems operational</span></div>
+      <button class="iconbtn" title="Wishlist" onclick="toast('❤️ ' + wish.size + ' item(s) in your wishlist')">♡</button>
+      <button class="cartbtn" onclick="openCart()">🛒 Cart <span class="badge" id="count">0</span></button>
+    </div>
+  </div>
+  <div class="outage" id="outage"><div class="wrap">
+    <span>⚠️</span><span id="outagetext">Payments are temporarily unavailable.</span>
+    <div class="svc"><span><i id="d-frontend"></i>Store</span><span><i id="d-orders"></i>Orders</span><span><i id="d-payments"></i>Payments</span></div>
+  </div></div>
 </header>
 
-<div id="banner" class="ok">
-  <span id="bannertext">✅ All systems operational</span>
-  <span class="pill"><i class="dot" id="d-frontend"></i>Store</span>
-  <span class="pill"><i class="dot" id="d-orders"></i>Orders</span>
-  <span class="pill"><i class="dot" id="d-payments"></i>Payments</span>
-</div>
-
-<main>
-  <section>
-    <h2>Today's deals</h2>
-    <div class="grid" id="products"></div>
+<div class="wrap">
+  <section class="hero">
+    <div class="hmain">
+      <span class="kicker">⚡ Festive mega sale</span>
+      <h1>Up to 60% off on everything you love</h1>
+      <p>Electronics, fashion, home and fresh groceries. Delivered to your door, faster than ever.</p>
+      <button class="cta" onclick="document.getElementById('shop').scrollIntoView({behavior:'smooth'})">Shop the deals →</button>
+      <div class="timer" id="timer"></div>
+      <div class="floaters"><span>🎧</span><span>📱</span><span>👟</span><span>⌚</span></div>
+    </div>
+    <div class="hside">
+      <div class="promo g"><h3>Fresh in 10 minutes</h3><p>Fruits, milk and daily needs.<br>Order now, eat now.</p><span class="big">🥑</span></div>
+      <div class="promo o"><h3>Extra 10% off with UPI</h3><p>Instant discount at checkout.<br>No code needed.</p><span class="big">💳</span></div>
+    </div>
   </section>
 
-  <aside>
-    <h2>Your cart</h2>
-    <div id="cart"></div>
-    <div class="total"><span>Total</span><span id="total">₹0</span></div>
-    <button id="buy" onclick="checkout()">Buy now</button>
-    <div id="result"></div>
-    <label class="auto"><input type="checkbox" id="autobuy" onchange="toggleAuto()"> Keep ordering every 2 s (demo mode)</label>
-    <div id="log"></div>
-    <div id="stats"></div>
-  </aside>
-</main>
+  <div class="sect" id="shop">
+    <div><h2>Today's top deals</h2><p>Hand-picked offers, refreshed every day</p></div>
+    <div class="cats" id="cats"></div>
+  </div>
+  <div class="grid" id="grid"></div>
+
+  <section class="trust">
+    <div><span>🚀</span><div><b>Lightning delivery</b><small>10 min groceries, 1 day for the rest</small></div></div>
+    <div><span>🔒</span><div><b>Secure payments</b><small>UPI, cards and cash on delivery</small></div></div>
+    <div><span>↩️</span><div><b>Easy returns</b><small>7-day no-questions returns</small></div></div>
+    <div><span>🤖</span><div><b>Self-healing platform</b><small>Monitored 24×7 by Sentinel AI</small></div></div>
+  </section>
+</div>
+
+<footer><div class="wrap"><div><b>ShopEase</b> · demo store for Project Sentinel</div><div>Every order flows: Store → Orders service → Payments service</div></div></footer>
+
+<!-- cart drawer -->
+<div class="scrim" id="scrim" onclick="closeAll()"></div>
+<aside class="drawer" id="drawer">
+  <div class="dhead"><h3>Your cart</h3><button class="x" onclick="closeAll()">✕</button></div>
+  <div class="ditems" id="ditems"></div>
+  <div class="dfoot" id="dfoot"></div>
+</aside>
+
+<!-- checkout modal -->
+<div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
+
+<!-- live order monitor -->
+<div class="monitor" id="monitor">
+  <div class="mtop"><span>📈 Live order monitor</span><button onclick="document.getElementById('monitor').classList.toggle('min')" title="Minimise">–</button></div>
+  <div class="mbody2">
+    <div class="switch"><span>Demo mode: a customer orders every 2 s</span><button class="sw" id="sw" onclick="toggleAuto()"></button></div>
+    <div class="bars" id="bars"></div>
+    <div class="mstats"><span>✅ <b id="okc">0</b> placed</span><span>❌ <b id="failc">0</b> failed</span><span>⏱ <b id="lastms">-</b></span></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
 
 <script>
-const rupee = n => "₹" + n.toLocaleString("en-IN");
-let products = [], cart = {}, autoTimer = null, ok = 0, fail = 0;
+// Works both directly (localhost:8001/shop) and through Sentinel (localhost:9000/store)
+const BASE = location.pathname.startsWith("/store") ? "/store" : "";
+const rupee = n => "₹" + Number(n).toLocaleString("en-IN");
+const $ = id => document.getElementById(id);
+const CATS = [["All","✨"],["Electronics","🎧"],["Fashion","👟"],["Home","🏠"],["Grocery","🥬"]];
+let products = [], cart = {}, wish = new Set(), cat = "All", pay = "upi", busy = false, autoTimer = null, okc = 0, failc = 0, animate = true;
 
-async function load() {
-  products = await (await fetch("/api/products")).json();
-  document.getElementById("products").innerHTML = products.map(p => `
-    <div class="p">
-      ${p.tag ? `<span class="tag">${p.tag}</span>` : ""}
-      <div class="img">${p.emoji}</div>
-      <div class="name">${p.name}</div>
-      <div class="price">${rupee(p.price)}</div>
-      <button class="add" onclick="add(${p.id})">Add to cart</button>
-    </div>`).join("");
-  add(1); add(6);   // start with something in the cart so the demo is one click
+const bg = h => `radial-gradient(circle at 50% 60%, hsl(${h} 90% 92%), hsl(${h} 70% 97%) 70%)`;
+function toast(t){ const d=document.createElement("div"); d.className="toast"; d.textContent=t; $("toasts").appendChild(d); setTimeout(()=>d.remove(),2700); }
+
+async function load(){
+  try { products = await (await fetch(BASE + "/api/products")).json(); } catch(e){ products = []; }
+  renderCats(); renderGrid(); renderCart();
 }
+function renderCats(){ $("cats").innerHTML = CATS.map(([c,i]) => `<button class="cat ${c===cat?'on':''}" onclick="setCat('${c}')">${i} ${c}</button>`).join(""); }
+function setCat(c){ cat=c; animate=true; renderCats(); renderGrid(); }
 
-function add(id) { cart[id] = (cart[id] || 0) + 1; render(); }
-function change(id, d) { cart[id] = (cart[id] || 0) + d; if (cart[id] <= 0) delete cart[id]; render(); }
-
-function render() {
-  const ids = Object.keys(cart);
-  let total = 0, count = 0;
-  document.getElementById("cart").innerHTML = ids.length ? ids.map(id => {
-    const p = products.find(x => x.id == id); total += p.price * cart[id]; count += cart[id];
-    return `<div class="line"><span>${p.emoji} ${p.name}</span>
-      <span class="qty"><button onclick="change(${id},-1)">−</button> ${cart[id]} <button onclick="change(${id},1)">+</button></span></div>`;
-  }).join("") : `<div class="empty">Your cart is empty. Add something!</div>`;
-  document.getElementById("total").textContent = rupee(total);
-  document.getElementById("count").textContent = count;
+function renderGrid(){
+  const q = ($("q").value||"").toLowerCase();
+  const list = products.filter(p => (cat==="All"||p.cat===cat) && p.name.toLowerCase().includes(q));
+  $("grid").innerHTML = list.length ? list.map((p,i) => {
+    const off = Math.round((1-p.price/p.mrp)*100), n = cart[p.id]||0;
+    return `<div class="card ${animate?'anim':''}" style="animation-delay:${i*40}ms">
+      <div class="pic" style="background:${bg(p.hue)}">
+        ${p.tag?`<span class="tag ${/deal|best|-/i.test(p.tag)?'hot':''}">${p.tag}</span>`:""}
+        <button class="heart ${wish.has(p.id)?'on':''}" onclick="toggleWish(${p.id})">${wish.has(p.id)?'♥':'♡'}</button>
+        <span class="e">${p.emoji}</span>
+      </div>
+      <div class="body">
+        <span class="pcat">${p.cat}</span>
+        <div class="pname">${p.name}</div>
+        <div class="rating"><b>${p.rating} ★</b>${p.reviews.toLocaleString("en-IN")} ratings</div>
+        <div class="prow"><span class="price">${rupee(p.price)}</span><span class="mrp">${rupee(p.mrp)}</span><span class="off">${off}% off</span></div>
+        ${n ? `<div class="stepper"><button onclick="change(${p.id},-1)">−</button>${n} in cart<button onclick="change(${p.id},1)">+</button></div>`
+            : `<button class="add" onclick="change(${p.id},1,true)">Add to cart</button>`}
+      </div></div>`;
+  }).join("") : `<div class="empty-grid">No products match “${q}”.</div>`;
+  animate = false;
 }
+function toggleWish(id){ wish.has(id)?wish.delete(id):wish.add(id); renderGrid(); }
 
-function show(cls, html) { const r = document.getElementById("result"); r.className = cls; r.innerHTML = html; }
-
-function logBox(color) {
-  const l = document.getElementById("log"); const i = document.createElement("i");
-  i.style.background = color; l.appendChild(i); while (l.children.length > 40) l.removeChild(l.firstChild);
-  document.getElementById("stats").textContent = `${ok} orders placed, ${fail} failed`;
+function change(id,d,announce){
+  cart[id]=(cart[id]||0)+d; if(cart[id]<=0) delete cart[id];
+  if(announce){ const p=products.find(x=>x.id===id); toast(`${p.emoji} Added ${p.name}`); const b=$("count"); b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump"); }
+  renderGrid(); renderCart();
 }
+function totals(){
+  let sub=0,mrp=0,count=0;
+  for(const [id,q] of Object.entries(cart)){ const p=products.find(x=>x.id==id); if(!p) continue; sub+=p.price*q; mrp+=p.mrp*q; count+=q; }
+  const del = sub>=499||sub===0 ? 0 : 40;
+  return {sub,mrp,count,del,total:sub+del,save:mrp-sub};
+}
+function renderCart(){
+  const t=totals(); $("count").textContent=t.count;
+  const ids=Object.keys(cart);
+  $("ditems").innerHTML = ids.length ? ids.map(id=>{ const p=products.find(x=>x.id==id); if(!p) return ""; return `
+    <div class="ditem"><div class="thumb" style="background:${bg(p.hue)}">${p.emoji}</div>
+      <div><div class="n">${p.name}</div><div class="p">${rupee(p.price)} &nbsp;<s>${rupee(p.mrp)}</s></div></div>
+      <div class="mini"><button onclick="change(${id},-1)">−</button><b>${cart[id]}</b><button onclick="change(${id},1)">+</button></div></div>`}).join("")
+    : `<div class="dempty"><div>🛒</div><b>Your cart is empty</b><p>Add a few deals to get started.</p></div>`;
+  $("dfoot").innerHTML = `
+    <div class="line"><span>Items (${t.count})</span><span>${rupee(t.mrp)}</span></div>
+    <div class="line save"><span>You save</span><span>− ${rupee(t.save)}</span></div>
+    <div class="line"><span>Delivery</span><span>${t.del?rupee(t.del):'FREE'}</span></div>
+    <div class="line total"><span>Total</span><span>${rupee(t.total)}</span></div>
+    <button class="primary" ${t.count?'':'disabled'} onclick="openCheckout()">Proceed to checkout →</button>`;
+}
+function openCart(){ $("scrim").classList.add("on"); $("drawer").classList.add("on"); }
+function closeAll(){ if(busy) return; $("scrim").classList.remove("on"); $("drawer").classList.remove("on"); $("modal").classList.remove("on"); }
 
-async function checkout() {
-  const items = Object.entries(cart).map(([id, qty]) => ({ id: +id, qty }));
-  if (!items.length) { show("bad", "❌ Your cart is empty"); return; }
-  const btn = document.getElementById("buy");
-  btn.disabled = true; btn.textContent = "Processing payment…";
-  const t0 = performance.now();
-  try {
-    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 8000);
-    const r = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" },
-                                             body: JSON.stringify({ items }), signal: ctrl.signal });
-    clearTimeout(timer);
-    const d = await r.json();
-    if (d.ok && d.slow) {
-      ok++; logBox("#e0a800");
-      show("warn", `⚠️ Order placed, but payment was slow<small>Order ${d.order_id} · ${rupee(d.total)} · took ${(d.ms/1000).toFixed(1)} s</small>`);
-    } else if (d.ok) {
-      ok++; logBox("#14a44d");
-      show("ok", `✅ Order placed successfully!<small>Order ${d.order_id} · ${rupee(d.total)} · paid in ${d.ms} ms</small>`);
-    } else {
-      fail++; logBox("#dc3545");
-      show("bad", `❌ ${d.reason || "Payment failed"}<small>Our ops AI has been alerted and is fixing it.</small>`);
-    }
-  } catch (e) {
-    fail++; logBox("#dc3545");
-    const ms = Math.round(performance.now() - t0);
-    show("bad", ms > 7000 ? `❌ Payment timed out<small>The store did not answer in 8 s.</small>`
-                          : `❌ Store is not reachable<small>Our ops AI has been alerted and is fixing it.</small>`);
+const STEPS = [["cart","🛒","Cart","ready"],["frontend","🏬","Store","frontend"],["orders","📦","Order","orders service"],["payments","💳","Payment","payments service"],["done","🎉","Confirmed","order placed"]];
+function setStep(k,cls){ const e=$("st-"+k); if(e) e.className="step "+cls; }
+
+function openCheckout(){
+  $("drawer").classList.remove("on");
+  const t=totals();
+  $("mbox").innerHTML = `
+    <div class="mhead"><h3>Secure checkout</h3><button class="x" onclick="closeAll()">✕</button></div>
+    <div class="mbody">
+      <div class="addr">📍 <b>Deliver to Home</b> · 12 Anna Salai, Chennai 600001</div>
+      <div class="pay">${[["upi","📲","UPI"],["card","💳","Card"],["cod","💵","Cash"]].map(([k,i,l])=>`<button class="${pay===k?'on':''}" onclick="pickPay('${k}',this)"><span>${i}</span>${l}</button>`).join("")}</div>
+      <div class="track">${STEPS.map(([k,i,l,s])=>`<div class="step" id="st-${k}"><div class="dot">${i}</div>${l}<small>${s}</small></div>`).join("")}</div>
+      <div id="res"></div>
+      <button class="primary" id="paybtn" onclick="placeOrder()">Pay ${rupee(t.total)} securely</button>
+    </div>`;
+  setStep("cart","done");
+  $("scrim").classList.add("on"); $("modal").classList.add("on");
+}
+function pickPay(k,el){ pay=k; el.parentNode.querySelectorAll("button").forEach(b=>b.classList.remove("on")); el.classList.add("on"); }
+
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+async function callCheckout(items){
+  const t0=performance.now();
+  try{
+    const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),12000);
+    const r=await fetch(BASE+"/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items}),signal:ctrl.signal});
+    clearTimeout(tm); const d=await r.json(); d.ms = d.ms ?? Math.round(performance.now()-t0); return d;
+  }catch(e){
+    const ms=Math.round(performance.now()-t0);
+    return ms>11000 ? {ok:false,reason:"Payment timed out. The store did not answer in 12 s.",failed_at:"payments",ms}
+                    : {ok:false,reason:"The store is not reachable right now.",failed_at:"frontend",ms};
   }
-  btn.disabled = false; btn.textContent = "Buy now";
+}
+function record(d){
+  d.ok?okc++:failc++; $("okc").textContent=okc; $("failc").textContent=failc; $("lastms").textContent=(d.ms>=1000?(d.ms/1000).toFixed(1)+" s":d.ms+" ms");
+  const i=document.createElement("i"); i.style.background=!d.ok?"#ff5a5f":d.slow?"#ffb400":"#2bd67b";
+  i.style.height=(d.ok?Math.max(30,Math.min(100,d.ms/15)):100)+"%"; i.title=d.ok?`${d.order_id} · ${d.ms} ms`:d.reason;
+  const b=$("bars"); b.appendChild(i); while(b.children.length>34) b.removeChild(b.firstChild);
 }
 
-function toggleAuto() {
-  clearInterval(autoTimer);
-  if (document.getElementById("autobuy").checked) { checkout(); autoTimer = setInterval(() => { if (!document.getElementById("buy").disabled) checkout(); }, 2000); }
-}
-
-async function status() {
-  let s;
-  try { s = await (await fetch("/api/status", { cache: "no-store" })).json(); }
-  catch (e) { s = { frontend: false, orders: false, payments: false }; }
-  const down = [];
-  for (const k of ["frontend", "orders", "payments"]) {
-    const up = s[k] !== false;
-    document.getElementById("d-" + k).className = "dot" + (up ? "" : " down");
-    if (!up) down.push(k === "frontend" ? "Store" : k[0].toUpperCase() + k.slice(1));
+async function placeOrder(){
+  if(busy) return; busy=true;
+  const btn=$("paybtn"); btn.disabled=true; btn.textContent="Processing payment…"; $("res").innerHTML="";
+  ["frontend","orders","payments","done"].forEach(k=>setStep(k,""));
+  setStep("frontend","run");
+  const items = Object.entries(cart).map(([id,qty])=>({id:+id,qty}));
+  const [d] = await Promise.all([callCheckout(items), wait(450)]);
+  record(d);
+  const chain=["frontend","orders","payments"];
+  const stop = d.ok ? null : (d.failed_at || "payments");
+  for(const k of chain){
+    if(k===stop){ setStep(k,"fail"); break; }
+    setStep(k,"done"); const n=chain[chain.indexOf(k)+1]; if(n) setStep(n,"run"); await wait(260);
   }
-  const b = document.getElementById("banner");
-  b.className = down.length ? "bad" : "ok";
-  document.getElementById("bannertext").textContent = down.length
-    ? `⚠️ ${down.join(" and ")} ${down.length > 1 ? "are" : "is"} down. Sentinel is healing it…`
-    : "✅ All systems operational";
+  if(d.ok){
+    setStep("done","done");
+    const tot=rupee(d.total);
+    $("res").innerHTML = d.slow
+      ? `<div class="result warn"><div class="big">🐢</div><h4>Order placed, but payment was slow</h4><p>Order <b>${d.order_id}</b> · ${tot} · took ${(d.ms/1000).toFixed(1)} s</p><span class="ai"><i></i>Sentinel AI is checking the slowdown</span></div>`
+      : `<div class="result ok"><div class="big">🎉</div><h4>Order placed successfully!</h4><p>Order <b>${d.order_id}</b> · ${tot} · paid in ${d.ms} ms<br>Arriving today by 9 PM</p></div>`;
+    confetti(); cart={}; renderCart(); renderGrid();
+    btn.outerHTML=`<button class="ghost" onclick="closeAll()">Continue shopping</button>`;
+  } else {
+    const title = stop==="payments" ? "Payment failed" : stop==="orders" ? "Order could not be placed" : "Store unavailable";
+    $("res").innerHTML = `<div class="result bad"><div class="big">⚠️</div><h4>${title}</h4><p>${(d.reason||"Something went wrong.").replace(/^Payment failed\.\s*/,"")}<br>No money was taken. Your cart is saved.</p>
+      <span class="ai"><i></i>Sentinel AI has been alerted and is healing the service</span></div>`;
+    btn.textContent="Try again"; btn.disabled=false;
+  }
+  busy=false;
 }
 
-load(); status(); setInterval(status, 2000);
+async function autoOrder(){
+  if(busy || !products.length) return;
+  const p=products[Math.floor(Math.random()*products.length)];
+  record(await callCheckout([{id:p.id,qty:1}]));
+}
+function toggleAuto(){
+  const sw=$("sw"); sw.classList.toggle("on"); clearInterval(autoTimer);
+  if(sw.classList.contains("on")){ autoOrder(); autoTimer=setInterval(autoOrder,2000); toast("📈 Demo mode on: a customer orders every 2 s"); }
+}
+
+async function status(){
+  let s; try{ s=await (await fetch(BASE+"/api/status",{cache:"no-store"})).json(); }catch(e){ s={frontend:false,orders:false,payments:false}; }
+  const names={frontend:"The store",orders:"Order service",payments:"Payments"}, down=[];
+  for(const k of ["frontend","orders","payments"]){ const up=s[k]!==false; $("d-"+k).className=up?"":"down"; if(!up) down.push(names[k]); }
+  $("status").className = "status"+(down.length?" bad":"");
+  $("statustext").textContent = down.length ? "Service disruption" : "All systems operational";
+  $("outage").classList.toggle("on", down.length>0);
+  if(down.length) $("outagetext").textContent = `${down.join(" and ")} ${down.length>1?"are":"is"} temporarily unavailable. Sentinel AI is fixing it automatically…`;
+}
+
+function tick(){ const end=new Date(); end.setHours(23,59,59,0); let s=Math.max(0,Math.floor((end-new Date())/1000));
+  const h=Math.floor(s/3600), m=Math.floor(s%3600/60); s%=60;
+  $("timer").innerHTML=[[h,"HRS"],[m,"MIN"],[s,"SEC"]].map(([v,l])=>`<div><b>${String(v).padStart(2,"0")}</b><small>${l}</small></div>`).join(""); }
+
+function confetti(){
+  const c=document.createElement("canvas"); c.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:95"; c.width=innerWidth; c.height=innerHeight; document.body.appendChild(c);
+  const x=c.getContext("2d"), cols=["#5b3df5","#9b2cf0","#ff5a5f","#ffb400","#12a150","#2bd6ff"];
+  const ps=Array.from({length:140},()=>({x:innerWidth/2,y:innerHeight/2,vx:(Math.random()-.5)*16,vy:Math.random()*-14-4,s:Math.random()*7+4,c:cols[Math.random()*6|0],r:Math.random()*6}));
+  let f=0; (function fr(){ x.clearRect(0,0,c.width,c.height); ps.forEach(p=>{p.vy+=.45;p.x+=p.vx;p.y+=p.vy;p.r+=.2;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore();});
+    if(++f<110) requestAnimationFrame(fr); else c.remove(); })();
+}
+
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeAll(); });
+load().then(()=>{ if(!Object.keys(cart).length && products.length){ cart={1:1,6:1}; renderCart(); renderGrid(); } });
+status(); setInterval(status,2000); tick(); setInterval(tick,1000);
 </script>
 </body>
 </html>

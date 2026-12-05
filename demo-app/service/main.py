@@ -100,12 +100,18 @@ def home(request: Request):
 
 # ------------------------------------------------------------------ ShopEase storefront (frontend only)
 PRODUCTS = [
-    {"id": 1, "name": "Wireless Headphones", "price": 2499, "emoji": "🎧", "tag": "Bestseller"},
-    {"id": 2, "name": "Smart Watch", "price": 3999, "emoji": "⌚", "tag": "New"},
-    {"id": 3, "name": "Running Shoes", "price": 1899, "emoji": "👟", "tag": "20% off"},
-    {"id": 4, "name": "Coffee Maker", "price": 2999, "emoji": "☕", "tag": ""},
-    {"id": 5, "name": "Backpack", "price": 1299, "emoji": "🎒", "tag": ""},
-    {"id": 6, "name": "Fresh Fruit Box", "price": 349, "emoji": "🍎", "tag": "10-min delivery"},
+    {"id": 1, "name": "AuraBeat Wireless Headphones", "price": 2499, "mrp": 4999, "emoji": "🎧", "cat": "Electronics", "rating": 4.6, "reviews": 2381, "tag": "Bestseller", "hue": 250},
+    {"id": 2, "name": "Pulse Smart Watch S2", "price": 3999, "mrp": 6499, "emoji": "⌚", "cat": "Electronics", "rating": 4.4, "reviews": 1204, "tag": "New", "hue": 200},
+    {"id": 3, "name": "Stride Air Running Shoes", "price": 1899, "mrp": 2999, "emoji": "👟", "cat": "Fashion", "rating": 4.5, "reviews": 876, "tag": "-37%", "hue": 190},
+    {"id": 4, "name": "BrewMaster Coffee Maker", "price": 2999, "mrp": 3999, "emoji": "☕", "cat": "Home", "rating": 4.3, "reviews": 512, "tag": "", "hue": 30},
+    {"id": 5, "name": "Voyager Travel Backpack", "price": 1299, "mrp": 2199, "emoji": "🎒", "cat": "Fashion", "rating": 4.7, "reviews": 1930, "tag": "Top rated", "hue": 10},
+    {"id": 6, "name": "Farm Fresh Fruit Box", "price": 349, "mrp": 449, "emoji": "🍎", "cat": "Grocery", "rating": 4.8, "reviews": 4410, "tag": "10-min delivery", "hue": 140},
+    {"id": 7, "name": "Nova 5G Smartphone", "price": 18999, "mrp": 24999, "emoji": "📱", "cat": "Electronics", "rating": 4.5, "reviews": 3120, "tag": "Deal of the day", "hue": 270},
+    {"id": 8, "name": "Classic Aviator Sunglasses", "price": 899, "mrp": 1599, "emoji": "🕶️", "cat": "Fashion", "rating": 4.2, "reviews": 640, "tag": "", "hue": 45},
+    {"id": 9, "name": "Zen Indoor Plant", "price": 499, "mrp": 699, "emoji": "🪴", "cat": "Home", "rating": 4.6, "reviews": 388, "tag": "", "hue": 120},
+    {"id": 10, "name": "Organic Milk 1L", "price": 72, "mrp": 80, "emoji": "🥛", "cat": "Grocery", "rating": 4.7, "reviews": 9012, "tag": "10-min delivery", "hue": 210},
+    {"id": 11, "name": "ProCam Mirrorless Camera", "price": 45999, "mrp": 52999, "emoji": "📷", "cat": "Electronics", "rating": 4.8, "reviews": 702, "tag": "Premium", "hue": 0},
+    {"id": 12, "name": "Artisan Chocolate Box", "price": 599, "mrp": 799, "emoji": "🍫", "cat": "Grocery", "rating": 4.9, "reviews": 1544, "tag": "Gift pick", "hue": 20},
 ]
 
 
@@ -135,16 +141,16 @@ def checkout(body: dict):
         return JSONResponse({"ok": False, "reason": "Checkout is only available on the frontend service"},
                             status_code=400)
     try:
-        r = requests.get(pick_downstream() + "/", timeout=4)
+        r = requests.get(pick_downstream() + "/", timeout=8)
     except requests.Timeout:
         log.error("Checkout failed: dependency 'orders' timed out")
         record(start, dep_fail=True)
-        return JSONResponse({"ok": False, "reason": "Order service is too slow (timed out). Please try again.",
+        return JSONResponse({"ok": False, "reason": "Payment failed. The order/payment chain is not responding (timed out).", "failed_at": "payments",
                              "ms": round((time.time() - start) * 1000)}, status_code=504)
     except Exception as e:
         log.error(f"Checkout failed: dependency 'orders' unreachable: {str(e)[:120]}")
         record(start, dep_fail=True)
-        return JSONResponse({"ok": False, "reason": "Order service is down. Please try again.",
+        return JSONResponse({"ok": False, "reason": "Order service is down. Please try again.", "failed_at": "orders",
                              "ms": round((time.time() - start) * 1000)}, status_code=502)
     ms = round((time.time() - start) * 1000)
     if r.status_code >= 500:
@@ -152,19 +158,21 @@ def checkout(body: dict):
             err = r.json().get("error", "")
         except Exception:
             err = ""
+        failed_at = "orders"
         if r.status_code == 502 or "dependency" in err:   # orders could not reach payments
-            reason = "Payment failed. The payment service is not responding."
+            reason, failed_at = "Payment failed. The payment service is not responding.", "payments"
         elif "v2 bug" in err:
             reason = "Order could not be placed (error in the new orders release)."
         else:
             reason = "Order could not be placed. Please try again."
         log.error(f"Checkout failed: dependency 'orders' returned HTTP {r.status_code} ({err})")
         record(start, dep_fail=True)
-        return JSONResponse({"ok": False, "reason": reason, "ms": ms}, status_code=502)
+        return JSONResponse({"ok": False, "reason": reason, "ms": ms, "failed_at": failed_at}, status_code=502)
     record(start)
     order_id = f"SE-{int(time.time()) % 1000000:06d}{random.randint(10, 99)}"
     log.info(f"Checkout OK: order {order_id}, total Rs {total}, {ms} ms")
-    return {"ok": True, "order_id": order_id, "total": total, "ms": ms, "slow": ms > 800}
+    return {"ok": True, "order_id": order_id, "total": total, "ms": ms, "slow": ms > 800,
+            "items": sum(int(i.get("qty", 1)) for i in items)}
 
 
 @app.get("/api/status")

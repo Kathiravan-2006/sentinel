@@ -36,6 +36,7 @@ export default function Incidents({ data, selectedId, onSelect }) {
   return (
     <div className="panel">
       <h2>INCIDENTS <small>ranked by priority</small></h2>
+      <p className="hint">Every problem Sentinel found, most urgent first. The circle is the priority score (0-100). Click a row to see its full story.</p>
       <div className="tabs">
         <button className={tab === 'active' ? 'on' : ''} onClick={() => setTab('active')}>Active ({ranked.length})</button>
         <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>History ({history.length})</button>
@@ -50,7 +51,7 @@ export default function Incidents({ data, selectedId, onSelect }) {
 
 export function IncidentDetail({ inc, notify }) {
   if (!inc) return (
-    <div className="panel detail"><h2>INCIDENT DETAIL</h2><div className="muted pad">Select an incident to see the AI diagnosis, timeline and report.</div></div>
+    <div className="panel detail"><h2>INCIDENT DETAIL</h2><p className="hint">Why it broke, what Sentinel did, and proof that the fix worked.</p><div className="muted pad">Select an incident to see the AI diagnosis, timeline and report.</div></div>
   )
   const d = inc.diagnosis || {}
   const ev = d.evaluation || {}
@@ -60,6 +61,7 @@ export function IncidentDetail({ inc, notify }) {
   return (
     <div className="panel detail printable">
       <h2>INCIDENT #{inc.id} <small>{inc.service} · {label(inc.failure_type)}</small></h2>
+      <p className="hint">Why it broke (root cause), what Sentinel did (actions), and proof that the fix worked (verified + timeline).</p>
       <div className="detail-top">
         <StatusBadge s={inc.status} />
         <span className="chip">Priority {Math.round(inc.priority || 0)}/100</span>

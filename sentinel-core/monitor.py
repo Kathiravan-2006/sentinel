@@ -2,9 +2,10 @@
 Serves the React dashboard (dashboard/dist) at http://localhost:9000"""
 import copy, os, threading, time
 import requests
-from fastapi import FastAPI, HTTPException, Body
+from fastapi import FastAPI, HTTPException, Body, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse, FileResponse, HTMLResponse
+from fastapi.responses import PlainTextResponse, FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import config, db, agents, knowledge, prioritizer, reports, ai, healer
@@ -202,6 +203,46 @@ def ask(payload: dict = Body(...)):
            "knowledge_base": knowledge.all_entries()[:10],
            "deployments": db.deployments(5)}
     return ai.ask(q, ctx)
+
+
+# ---------------------------------------------------------------- ShopEase store through port 9000
+# Judge Mode shows the live store next to Sentinel. Proxying it here means the whole
+# demo works through one port (also on the cloud VM where only 9000 is open).
+STORE_DOWN = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2">
+<style>body{font-family:'Segoe UI',sans-serif;background:#fdecee;color:#b02a37;display:flex;align-items:center;
+justify-content:center;height:100vh;margin:0;text-align:center}h1{font-size:28px}</style></head>
+<body><div><h1>🛍️ ShopEase is down</h1><p>The store is not responding. Sentinel is healing it...</p>
+<p style="color:#666">This page retries every 2 seconds.</p></div></body></html>"""
+
+
+def _store_call(method, path, body):
+    return requests.request(method, config.SERVICES["frontend"] + path, data=body or None, timeout=12,
+                            headers={"Content-Type": "application/json"} if body else {})
+
+
+@app.get("/store", include_in_schema=False)
+async def store_page():
+    try:
+        r = await run_in_threadpool(_store_call, "GET", "/shop", None)
+        if r.status_code == 200:
+            return HTMLResponse(r.text)
+    except Exception:
+        pass
+    return HTMLResponse(STORE_DOWN, status_code=503)
+
+
+@app.api_route("/store/api/{path:path}", methods=["GET", "POST"], include_in_schema=False)
+async def store_api(path: str, request: Request):
+    body = await request.body()
+    try:
+        r = await run_in_threadpool(_store_call, request.method, "/api/" + path, body)
+        return Response(r.content, status_code=r.status_code, media_type="application/json")
+    except requests.Timeout:
+        return Response('{"ok": false, "reason": "Store timed out. The order chain is not responding."}',
+                        status_code=504, media_type="application/json")
+    except Exception:
+        return Response('{"ok": false, "reason": "Store is down. Sentinel is healing it.", '
+                        '"frontend": false}', status_code=502, media_type="application/json")
 
 
 # ---------------------------------------------------------------- dashboard

@@ -10,6 +10,7 @@ export function DemoControls({ status, notify }) {
   return (
     <div className="panel">
       <h2>DEMO SCENARIOS</h2>
+      <p className="hint">Break the system on purpose, then watch Sentinel heal it by itself. The small text says what will happen.</p>
       <div className="scen">
         <button onClick={() => call('/api/chaos/payments/crash')}>💥 Crash payments <small>cascade → 3 alerts, 1 incident</small></button>
         <button onClick={() => call('/api/chaos/orders/memory')}>💧 Memory leak in orders <small>prediction acts before the OOM crash</small></button>
@@ -50,6 +51,7 @@ export function AskSentinel() {
   return (
     <div className="panel">
       <h2>ASK SENTINEL <small>Gemini chat on live data</small></h2>
+      <p className="hint">Ask in plain English, or press 🎙 and speak. Answers use the live system data.</p>
       <div className="chat" ref={box}>
         {msgs.map((m, i) => <div key={i} className={`msg ${m.who}`}>{m.text}{m.src && <small> · {m.src}</small>}</div>)}
         {busy && <div className="msg ai typing">thinking…</div>}
@@ -68,6 +70,7 @@ export function KnowledgeBase({ rows }) {
   return (
     <div className="panel">
       <h2>KNOWLEDGE BASE <small>learned from past incidents</small></h2>
+      <p className="hint">Fixes Sentinel has learned. "Worked" shows how often each fix succeeded.</p>
       <table className="tbl">
         <thead><tr><th>Service</th><th>Failure</th><th>Fix</th><th>Worked</th><th>Avg</th></tr></thead>
         <tbody>
@@ -90,6 +93,7 @@ export function CostPanel({ cost, notify }) {
   return (
     <div className="panel">
       <h2>COST OPTIMISATION</h2>
+      <p className="hint">What the AI costs so far, and where Sentinel saves money.</p>
       <div className="cost-stats">
         <div><b>{ai.calls ?? 0}</b><span>AI calls</span></div>
         <div><b>{ai.skipped_by_kb ?? 0}</b><span>skipped by KB</span></div>

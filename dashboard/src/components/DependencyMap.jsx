@@ -8,6 +8,7 @@ export default function DependencyMap({ graph }) {
   return (
     <div className="panel">
       <h2>DEPENDENCY MAP <small>live · arrows show who calls whom</small></h2>
+      <p className="hint">When one service breaks, the services that call it fail too. Sentinel finds the real cause (red) and fixes only that one.</p>
       <svg viewBox="0 0 520 220" className="depmap" role="img" aria-label="Service dependency map">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">

@@ -1,8 +1,8 @@
 import { SERVICE_COLORS, post } from '../api.js'
 
-function Metric({ name, value, unit, bad }) {
+function Metric({ name, value, unit, bad, tip }) {
   return (
-    <div className={`metric ${bad ? 'bad' : ''}`}>
+    <div className={`metric ${bad ? 'bad' : ''}`} title={tip}>
       <span>{name}</span><b>{value ?? '-'}<small>{unit}</small></b>
     </div>
   )
@@ -27,12 +27,12 @@ export default function ServiceCards({ services, notify }) {
               version <b>{v.version || '?'}</b> · containers <b>{v.replicas || 1}</b> · impact <b>{v.impact}</b>/30
             </div>
             <div className="metrics">
-              <Metric name="CPU" value={v.cpu} unit="%" bad={v.cpu > 85} />
-              <Metric name="MEM" value={v.mem} unit="MB" bad={v.mem > 300} />
-              <Metric name="LATENCY" value={v.lat} unit="ms" bad={v.lat > 500} />
-              <Metric name="REQ/S" value={v.rps} unit="" />
-              <Metric name="ERRORS" value={v.error_rate != null ? Math.round(v.error_rate * 100) : '-'} unit="%" bad={v.error_rate > 0.2} />
-              <Metric name="DEP FAIL" value={v.dep_error_rate != null ? Math.round(v.dep_error_rate * 100) : '-'} unit="%" bad={v.dep_error_rate > 0.2} />
+              <Metric name="CPU" tip="Processor use" value={v.cpu} unit="%" bad={v.cpu > 85} />
+              <Metric name="MEMORY" tip="Memory used (safe limit 300 MB)" value={v.mem} unit="MB" bad={v.mem > 300} />
+              <Metric name="LATENCY" tip="Average response time (limit 500 ms)" value={v.lat} unit="ms" bad={v.lat > 500} />
+              <Metric name="REQUESTS/S" tip="Requests per second" value={v.rps} unit="" />
+              <Metric name="ERRORS" tip="Requests that failed inside this service" value={v.error_rate != null ? Math.round(v.error_rate * 100) : '-'} unit="%" bad={v.error_rate > 0.2} />
+              <Metric name="DEP. FAIL" tip="Calls to the next service that failed" value={v.dep_error_rate != null ? Math.round(v.dep_error_rate * 100) : '-'} unit="%" bad={v.dep_error_rate > 0.2} />
             </div>
             {p && p.alert ? (
               <div className="predict alert">🔮 {p.label} hits {p.limit}{p.unit} in ~{Math.round(p.eta_s)}s</div>
