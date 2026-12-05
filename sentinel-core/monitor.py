@@ -220,15 +220,46 @@ def _store_call(method, path, body):
                             headers={"Content-Type": "application/json"} if body else {})
 
 
+def _through_sentinel(html):
+    # Make the store's own API calls go to /store/api/... on this same server, whatever
+    # path the page was opened on (/store, /shop, with or without a trailing slash).
+    html = html.replace('location.pathname.startsWith("/store") ? "/store" : ""', '"/store"')
+    return html.replace('fetch("/api/', 'fetch("/store/api/')
+
+
+# /store and /shop both open the store, so https://<tunnel>/shop works like localhost:8001/shop.
 @app.get("/store", include_in_schema=False)
+@app.get("/store/", include_in_schema=False)
+@app.get("/shop", include_in_schema=False)
+@app.get("/shop/", include_in_schema=False)
 async def store_page():
     try:
         r = await run_in_threadpool(_store_call, "GET", "/shop", None)
         if r.status_code == 200:
-            return HTMLResponse(r.text)
+            return HTMLResponse(_through_sentinel(r.text))
     except Exception:
         pass
     return HTMLResponse(STORE_DOWN, status_code=503)
+
+
+LINKS_PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Sentinel links</title>
+<style>body{font-family:'Segoe UI',system-ui,sans-serif;background:#0b1220;color:#e6edf7;margin:0;padding:24px}
+h1{font-size:24px;margin:0 0 16px}a{display:block;background:#15203a;color:#3df2ff;text-decoration:none;
+font-size:19px;font-weight:600;padding:16px 18px;border-radius:12px;margin:0 0 12px}
+span{display:block;color:#9fb0c8;font-size:14px;font-weight:400;margin-top:4px}</style></head><body>
+<h1>🛡️ Sentinel demo</h1>
+<a href="/judge">🎓 Judge Mode<span>Guided demo: break things, watch Sentinel heal them</span></a>
+<a href="/shop">🛍️ ShopEase store<span>The live shop that Sentinel protects</span></a>
+<a href="/">⚙ Ops dashboard<span>Full monitoring view</span></a>
+<a href="/api/report.md">⬇ Operations report<span>Markdown report of all incidents</span></a>
+<a href="/docs">📘 API docs<span>Every Sentinel API endpoint</span></a>
+</body></html>"""
+
+
+@app.get("/links", include_in_schema=False)
+def links_page():
+    return HTMLResponse(LINKS_PAGE)
 
 
 @app.api_route("/store/api/{path:path}", methods=["GET", "POST"], include_in_schema=False)
